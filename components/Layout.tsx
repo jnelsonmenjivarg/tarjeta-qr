@@ -15,7 +15,6 @@ export default function Layout({ title, description, children }: LayoutProps) {
   const { lang, setLang, t } = useLanguage()
   const router = useRouter()
   const [menuOpen, setMenuOpen] = useState(false)
-  const gaId = process.env.NEXT_PUBLIC_GA_ID
 
   const navLinks = [
     { href: '/', label: t.nav.home },
@@ -36,16 +35,6 @@ export default function Layout({ title, description, children }: LayoutProps) {
         <meta property="og:title" content={title} />
         <meta property="og:description" content={description} />
         <meta property="og:type" content="website" />
-        {gaId && (
-          <>
-            <script async src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`} />
-            <script
-              dangerouslySetInnerHTML={{
-                __html: `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${gaId}');`,
-              }}
-            />
-          </>
-        )}
       </Head>
 
       <header
