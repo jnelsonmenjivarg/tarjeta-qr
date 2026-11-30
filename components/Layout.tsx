@@ -1,0 +1,211 @@
+// components/Layout.tsx
+import React, { useState } from 'react'
+import Head from 'next/head'
+import Link from 'next/link'
+import { useRouter } from 'next/router'
+import { useLanguage } from '../lib/i18n'
+
+interface LayoutProps {
+  title: string
+  description: string
+  children: React.ReactNode
+}
+
+export default function Layout({ title, description, children }: LayoutProps) {
+  const { lang, setLang, t } = useLanguage()
+  const router = useRouter()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const gaId = process.env.NEXT_PUBLIC_GA_ID
+
+  const navLinks = [
+    { href: '/', label: t.nav.home },
+    { href: '/tarjetas', label: t.nav.cards },
+    { href: '/crear-tarjeta', label: t.nav.create, highlight: true },
+    { href: '/blog', label: t.nav.blog },
+    { href: '/contacto', label: t.nav.contact },
+    { href: '/acceso', label: t.nav.auth },
+    { href: '/admin', label: t.nav.admin },
+  ]
+
+  return (
+    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+      <Head>
+        <title>{title}</title>
+        <meta name="description" content={description} />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta property="og:title" content={title} />
+        <meta property="og:description" content={description} />
+        <meta property="og:type" content="website" />
+        {gaId && (
+          <>
+            <script async src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`} />
+            <script
+              dangerouslySetInnerHTML={{
+                __html: `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${gaId}');`,
+              }}
+            />
+          </>
+        )}
+      </Head>
+
+      <header
+        style={{
+          position: 'sticky',
+          top: 0,
+          zIndex: 50,
+          backgroundColor: 'rgba(255,255,255,0.95)',
+          backdropFilter: 'blur(8px)',
+          borderBottom: '1px solid #e2e8f0',
+        }}
+      >
+        <div
+          className="container"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            minHeight: '68px',
+            gap: '16px',
+            flexWrap: 'wrap',
+            paddingTop: '8px',
+            paddingBottom: '8px',
+          }}
+        >
+          <Link href="/" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <div
+              style={{
+                width: '36px',
+                height: '36px',
+                borderRadius: '10px',
+                background: 'linear-gradient(135deg, #0052D4, #0284c7)',
+                color: '#fff',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontWeight: 800,
+                fontSize: '15px',
+              }}
+            >
+              QR
+            </div>
+            <div>
+              <div style={{ fontWeight: 800, fontSize: '17px', color: '#0f172a', lineHeight: 1.1 }}>ConectaQR</div>
+              <div style={{ fontSize: '11px', color: '#64748b' }}>{t.brandTagline}</div>
+            </div>
+          </Link>
+
+          <nav style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            {navLinks.map((item) => {
+              const active = router.pathname === item.href
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => setMenuOpen(false)}
+                  style={{
+                    textDecoration: 'none',
+                    padding: item.highlight ? '7px 14px' : '7px 10px',
+                    borderRadius: '8px',
+                    fontSize: '13px',
+                    fontWeight: 600,
+                    backgroundColor: item.highlight
+                      ? '#0284c7'
+                      : active
+                      ? '#e0f2fe'
+                      : 'transparent',
+                    color: item.highlight ? '#ffffff' : active ? '#0369a1' : '#334155',
+                  }}
+                >
+                  {item.label}
+                </Link>
+              )
+            })}
+
+            {/* Selector de idioma ES / EN */}
+            <div
+              role="group"
+              aria-label="Language switcher"
+              style={{
+                display: 'inline-flex',
+                border: '1px solid #cbd5e1',
+                borderRadius: '8px',
+                overflow: 'hidden',
+                marginLeft: '6px',
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setLang('es')}
+                style={{
+                  border: 'none',
+                  padding: '6px 10px',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  backgroundColor: lang === 'es' ? '#0f172a' : '#ffffff',
+                  color: lang === 'es' ? '#ffffff' : '#475569',
+                }}
+              >
+                ES
+              </button>
+              <button
+                type="button"
+                onClick={() => setLang('en')}
+                style={{
+                  border: 'none',
+                  padding: '6px 10px',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  backgroundColor: lang === 'en' ? '#0f172a' : '#ffffff',
+                  color: lang === 'en' ? '#ffffff' : '#475569',
+                }}
+              >
+                EN
+              </button>
+            </div>
+          </nav>
+        </div>
+        {menuOpen && <div />}
+      </header>
+
+      <main style={{ flex: 1, paddingBottom: '48px' }}>{children}</main>
+
+      <footer
+        style={{
+          backgroundColor: '#0f172a',
+          color: '#cbd5e1',
+          padding: '28px 0',
+          marginTop: 'auto',
+          fontSize: '13px',
+        }}
+      >
+        <div
+          className="container"
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '12px',
+          }}
+        >
+          <div>
+            <strong style={{ color: '#ffffff' }}>ConectaQR</strong> — {t.footer.rights}
+          </div>
+          <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
+            <Link href="/crear-tarjeta" style={{ color: '#7dd3fc', textDecoration: 'none' }}>
+              {t.nav.create}
+            </Link>
+            <Link href="/blog" style={{ color: '#7dd3fc', textDecoration: 'none' }}>
+              {t.nav.blog}
+            </Link>
+            <Link href="/sitemap.xml" style={{ color: '#7dd3fc', textDecoration: 'none' }}>
+              Sitemap XML
+            </Link>
+          </div>
+        </div>
+      </footer>
+    </div>
+  )
+}
