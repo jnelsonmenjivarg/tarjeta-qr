@@ -5,9 +5,9 @@ export default defineCliConfig({
     projectId: 'is1jgv0a',
     dataset: 'production'
   },
-  studioHost: 'conectaqr-nelson',
+  studioHost: 'conectarqr-studio',
   deployment: {
-    appId: 'stbj0b2fcydqhov3e2y31skb',
+    appId: 'ra7h54sh9kx01qqrzyg9oyy1',
     autoUpdates: true,
   },
 })
