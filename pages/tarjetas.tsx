@@ -15,6 +15,7 @@ interface SessionUser {
   id_usuario: number | string
   usuario: string
   correo: string
+  ip?: string
 }
 
 export default function TarjetasDirectoryPage() {
@@ -115,6 +116,39 @@ export default function TarjetasDirectoryPage() {
           </div>
         ) : (
           <>
+            {/* Datos de la sesión activa e IP registrada */}
+            {sessionUser && (
+              <div
+                className="card-box"
+                style={{
+                  marginBottom: '24px',
+                  border: '1px solid #bae6fd',
+                  backgroundColor: '#f0f9ff',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '10px',
+                }}
+              >
+                <div style={{ fontSize: '15px', color: '#0f172a' }}>
+                  ✅ {t.auth.loggedAs} <strong>{sessionUser.usuario}</strong> ({sessionUser.correo})
+                </div>
+                <div
+                  style={{
+                    padding: '9px 12px',
+                    backgroundColor: '#dcfce7',
+                    color: '#166534',
+                    borderRadius: '8px',
+                    fontSize: '13px',
+                    fontWeight: 600,
+                  }}
+                >
+                  {lang === 'en'
+                    ? `Signed in successfully as ${sessionUser.usuario}.${sessionUser.ip ? ` IP logged (${sessionUser.ip}).` : ''}`
+                    : `Sesión iniciada correctamente como ${sessionUser.usuario}.${sessionUser.ip ? ` IP registrada (${sessionUser.ip}).` : ''}`}
+                </div>
+              </div>
+            )}
+
             {cards.length > 0 && (
               <input
                 className="input-field"
@@ -152,7 +186,6 @@ export default function TarjetasDirectoryPage() {
                   </div>
                 ))}
 
-                {/* Tarjeta especial en el Grid para agregar más de 1 tarjeta fácilmente */}
                 <Link
                   href="/crear-tarjeta"
                   className="card-box"

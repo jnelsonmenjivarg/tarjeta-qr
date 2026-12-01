@@ -41,9 +41,7 @@ export default function Layout({ title, description, children }: LayoutProps) {
     { href: '/crear-tarjeta', label: t.nav.create, highlight: true },
     { href: '/blog', label: t.nav.blog },
     { href: '/contacto', label: t.nav.contact },
-    loggedUser
-      ? { href: '/tarjetas', label: `👤 ${loggedUser}` }
-      : { href: '/acceso', label: t.nav.auth },
+    ...(!loggedUser ? [{ href: '/acceso', label: t.nav.auth }] : []),
     { href: '/admin', label: t.nav.admin },
   ]
 
@@ -211,6 +209,25 @@ export default function Layout({ title, description, children }: LayoutProps) {
                 EN
               </button>
             </div>
+
+            {loggedUser && (
+              <Link
+                href="/acceso"
+                style={{
+                  textDecoration: 'none',
+                  backgroundColor: '#e0f2fe',
+                  color: '#0369a1',
+                  border: '1px solid #bae6fd',
+                  padding: '6px 12px',
+                  borderRadius: '8px',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  marginLeft: '4px',
+                }}
+              >
+                👤 {lang === 'en' ? 'User' : 'Usuario'}: {loggedUser}
+              </Link>
+            )}
           </nav>
         </div>
         {menuOpen && <div />}

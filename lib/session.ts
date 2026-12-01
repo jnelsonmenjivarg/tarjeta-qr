@@ -10,6 +10,7 @@ export interface ActiveSessionUser {
   usuario: string
   correo: string
   estado: string
+  ip?: string
   authenticatedAt: number
 }
 
@@ -32,14 +33,18 @@ export function getActiveSession(): ActiveSessionUser | null {
   }
 }
 
-export function saveActiveSession(user: {
-  id_usuario: number | string
-  usuario: string
-  correo: string
-  estado: string
-}): ActiveSessionUser {
+export function saveActiveSession(
+  user: {
+    id_usuario: number | string
+    usuario: string
+    correo: string
+    estado: string
+  },
+  ip?: string
+): ActiveSessionUser {
   const sessionObj: ActiveSessionUser = {
     ...user,
+    ip,
     authenticatedAt: Date.now(),
   }
   if (typeof window !== 'undefined') {
