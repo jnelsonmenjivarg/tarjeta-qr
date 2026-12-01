@@ -104,6 +104,23 @@ a {
   gap: 20px;
 }
 
+.nav-item {
+  text-decoration: none;
+  padding: 7px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+  background-color: transparent;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.nav-item:hover,
+.nav-item.active {
+  background-color: #e0f2fe;
+  color: #0369a1;
+}
+
 @media (max-width: 900px) {
   .grid-2,
   .grid-3 {

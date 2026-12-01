@@ -249,11 +249,11 @@ export default function TarjetasDirectoryPage() {
                               >
                                 {isSelected
                                   ? lang === 'en'
-                                    ? '✓ Viewing'
-                                    : '✓ Viendo abajo'
+                                    ? '✓ Selected'
+                                    : '✓ Seleccionada'
                                   : lang === 'en'
-                                  ? 'View Design'
-                                  : 'Ver diseño'}
+                                  ? 'Select'
+                                  : 'Seleccionar'}
                               </button>
                             </td>
                           </tr>

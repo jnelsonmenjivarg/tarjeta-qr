@@ -38,7 +38,7 @@ export default function Layout({ title, description, children }: LayoutProps) {
   const navLinks = [
     { href: '/', label: t.nav.home },
     { href: '/tarjetas', label: loggedUser ? (lang === 'en' ? 'My Cards' : 'Mis Tarjetas') : t.nav.cards },
-    { href: '/crear-tarjeta', label: t.nav.create, highlight: true },
+    { href: '/crear-tarjeta', label: t.nav.create },
     { href: '/blog', label: t.nav.blog },
     { href: '/contacto', label: t.nav.contact },
     ...(!loggedUser ? [{ href: '/acceso', label: t.nav.auth }] : []),
@@ -104,25 +104,15 @@ export default function Layout({ title, description, children }: LayoutProps) {
 
           <nav style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
             {navLinks.map((item, idx) => {
-              const active = router.pathname === item.href
+              const active =
+                router.pathname === item.href ||
+                (item.href !== '/' && router.pathname.startsWith(item.href))
               return (
                 <Link
                   key={`${item.href}-${idx}`}
                   href={item.href}
                   onClick={() => setMenuOpen(false)}
-                  style={{
-                    textDecoration: 'none',
-                    padding: item.highlight ? '7px 14px' : '7px 10px',
-                    borderRadius: '8px',
-                    fontSize: '13px',
-                    fontWeight: 600,
-                    backgroundColor: item.highlight
-                      ? '#0284c7'
-                      : active
-                      ? '#e0f2fe'
-                      : 'transparent',
-                    color: item.highlight ? '#ffffff' : active ? '#0369a1' : '#334155',
-                  }}
+                  className={`nav-item${active ? ' active' : ''}`}
                 >
                   {item.label}
                 </Link>

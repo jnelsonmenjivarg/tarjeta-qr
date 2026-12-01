@@ -3,8 +3,11 @@ import React, { useEffect, useState } from 'react'
 import Layout from '../components/Layout'
 import { useLanguage } from '../lib/i18n'
 import {
+  getActiveSession,
   getLocalLoginsDb,
   getLocalUsersDb,
+  saveLocalLoginRecord,
+  saveLocalUserRecord,
   toggleLocalUserRecordEstado,
 } from '../lib/session'
 
@@ -60,6 +63,27 @@ export default function AdminMysqlPage() {
   const loadData = async () => {
     setLoading(true)
     setErrorMsg('')
+
+    // Auto-backfill currently authenticated session user if created prior to persistent store
+    const active = getActiveSession()
+    if (active?.usuario) {
+      const currentUsers = getLocalUsersDb()
+      if (!currentUsers.some((u) => u.usuario.toLowerCase() === active.usuario.toLowerCase())) {
+        saveLocalUserRecord({
+          id_usuario: active.id_usuario || 1,
+          usuario: active.usuario,
+          correo: active.correo,
+          estado: active.estado === 'baja' ? 'baja' : 'activo',
+          fecha_alta: new Date(active.authenticatedAt || Date.now()).toISOString(),
+          fecha_baja: null,
+        })
+      }
+      const currentLogs = getLocalLoginsDb()
+      if (!currentLogs.some((l) => l.usuario.toLowerCase() === active.usuario.toLowerCase())) {
+        saveLocalLoginRecord(active.usuario, active.ip || 'Sesión activa')
+      }
+    }
+
     const localUsers = getLocalUsersDb()
     const localLogs = getLocalLoginsDb()
 
