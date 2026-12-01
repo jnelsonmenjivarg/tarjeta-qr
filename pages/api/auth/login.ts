@@ -2,6 +2,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { ensureAppTables, getPool } from '../../../lib/db'
 import { getClientIp, verifyPassword } from '../../../lib/auth'
+import { findCloudUserForLogin, logCloudAccess } from '../../../lib/cloudStore'
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
@@ -12,6 +13,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (!usuario || !password) {
     return res.status(400).json({ error: 'Ingresa tu usuario/correo y contraseña.' })
   }
+
+  const ip = getClientIp(req)
 
   try {
     await ensureAppTables()
@@ -37,7 +40,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(401).json({ error: 'Contraseña incorrecta.' })
     }
 
-    const ip = getClientIp(req)
     await pool.query(
       `INSERT INTO wp_historial_logins (id_usuario, usuario, direccion_ip, fecha_acceso)
        VALUES (?, ?, ?, NOW())`,
@@ -53,9 +55,39 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         estado: user.estado,
       },
       ip,
+      origen: 'mysql',
     })
-  } catch (err: any) {
-    console.error('Login error:', err)
-    return res.status(500).json({ error: err?.message || 'Error al iniciar sesión' })
+  } catch {
+    // Cloud fallback via Sanity when MySQL is unavailable (Vercel)
+    try {
+      const cloudUser = await findCloudUserForLogin(usuario)
+      if (!cloudUser) {
+        return res.status(401).json({ error: 'Credenciales inválidas.' })
+      }
+      if (cloudUser.estado === 'baja') {
+        return res.status(403).json({
+          error: 'Esta cuenta se encuentra dada de baja lógica. Contacta al administrador.',
+        })
+      }
+      if (!verifyPassword(password, cloudUser.password_hash)) {
+        return res.status(401).json({ error: 'Contraseña incorrecta.' })
+      }
+
+      await logCloudAccess(cloudUser.usuario, ip)
+
+      return res.status(200).json({
+        ok: true,
+        user: {
+          id_usuario: cloudUser._id,
+          usuario: cloudUser.usuario,
+          correo: cloudUser.correo,
+          estado: cloudUser.estado,
+        },
+        ip,
+        origen: 'sanity',
+      })
+    } catch (cloudErr: any) {
+      return res.status(500).json({ error: cloudErr?.message || 'Error al iniciar sesión' })
+    }
   }
 }

@@ -4,7 +4,7 @@ import Layout from '../components/Layout'
 import { useLanguage } from '../lib/i18n'
 
 interface UsuarioRow {
-  id_usuario: number
+  id_usuario: number | string
   usuario: string
   correo: string
   estado: 'activo' | 'baja'
@@ -13,7 +13,7 @@ interface UsuarioRow {
 }
 
 interface LoginRow {
-  id_log: number
+  id_log: number | string
   usuario: string
   direccion_ip: string
   fecha_acceso: string
@@ -49,7 +49,7 @@ export default function AdminMysqlPage() {
     loadData()
   }, [])
 
-  const toggleEstado = async (id_usuario: number) => {
+  const toggleEstado = async (id_usuario: number | string) => {
     await fetch('/api/admin/usuarios', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },

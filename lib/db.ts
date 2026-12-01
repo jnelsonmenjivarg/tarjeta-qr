@@ -14,6 +14,7 @@ export function getPool(): mysql.Pool {
       user: process.env.MYSQL_USER || 'root',
       password: process.env.MYSQL_PASSWORD ?? '',
       database: process.env.MYSQL_DATABASE || 'tarjetas_qr',
+      connectTimeout: 2500,
       waitForConnections: true,
       connectionLimit: 10,
       queueLimit: 0,
