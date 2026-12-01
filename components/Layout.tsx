@@ -129,7 +129,7 @@ export default function Layout({ title, description, children }: LayoutProps) {
               )
             })}
 
-            {loggedUser && (
+            {loggedUser ? (
               <button
                 type="button"
                 onClick={handleGlobalLogout}
@@ -147,6 +147,23 @@ export default function Layout({ title, description, children }: LayoutProps) {
               >
                 ⎋ {t.auth.logout}
               </button>
+            ) : (
+              <Link
+                href="/acceso"
+                style={{
+                  textDecoration: 'none',
+                  border: '1px solid #bbf7d0',
+                  backgroundColor: '#f0fdf4',
+                  color: '#15803d',
+                  padding: '6px 11px',
+                  borderRadius: '8px',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                }}
+                title={t.auth.loginTab}
+              >
+                🔐 {t.auth.loginTab}
+              </Link>
             )}
 
             {/* Selector de idioma ES / EN */}
@@ -222,6 +239,9 @@ export default function Layout({ title, description, children }: LayoutProps) {
             <strong style={{ color: '#ffffff' }}>ConectaQR</strong> — {t.footer.rights}
           </div>
           <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
+            <Link href="/acceso" style={{ color: '#7dd3fc', textDecoration: 'none' }}>
+              {loggedUser ? `👤 ${loggedUser}` : `🔐 ${t.auth.loginTab}`}
+            </Link>
             <Link href="/crear-tarjeta" style={{ color: '#7dd3fc', textDecoration: 'none' }}>
               {t.nav.create}
             </Link>
