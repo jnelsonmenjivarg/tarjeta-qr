@@ -78,6 +78,14 @@ export default function TarjetaPerfil({
   const shareableCardUrl = cardSlug ? `${originUrl}/tarjeta/${cardSlug}` : originUrl
   const enlaceQR = perfil.urlQr?.trim() || shareableCardUrl
 
+  const cleanPhone = (perfil.telefono || '').replace(/[^\d]/g, '')
+  const directWhatsappUrl = cleanPhone ? `https://wa.me/${cleanPhone}` : ''
+  const shareWhatsappText =
+    activeTab === 'en'
+      ? `Check out ${perfil.nombre}'s digital QR card on ConectaQR: ${shareableCardUrl}`
+      : `Mira la tarjeta digital QR de ${perfil.nombre} en ConectaQR: ${shareableCardUrl}`
+  const shareWhatsappUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(shareWhatsappText)}`
+
   let avatarSrc: string | null = null
   if (perfil.fotoUrl) {
     avatarSrc = perfil.fotoUrl
@@ -284,7 +292,29 @@ export default function TarjetaPerfil({
               backgroundColor: contactBg, textAlign: 'left',
             }}>
               {perfil.correo && <div>✉ {perfil.correo}</div>}
-              {perfil.telefono && <div>📞 {perfil.telefono}</div>}
+              {perfil.telefono && (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                  <span>📞 {perfil.telefono}</span>
+                  {directWhatsappUrl && (
+                    <a
+                      href={directWhatsappUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{
+                        backgroundColor: '#16a34a',
+                        color: '#ffffff',
+                        padding: '2px 8px',
+                        borderRadius: '999px',
+                        fontSize: '11px',
+                        fontWeight: 700,
+                        textDecoration: 'none',
+                      }}
+                    >
+                      💬 WhatsApp
+                    </a>
+                  )}
+                </div>
+              )}
               {perfil.ubicacion && <div>📍 {perfil.ubicacion}</div>}
               {perfil.sitioWeb && (
                 <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -385,6 +415,19 @@ export default function TarjetaPerfil({
         <button type="button" onClick={() => descargarVCard(activeTab)} className="btn btn-secondary">
           📇 {t.card.downloadVcf}
         </button>
+        <a
+          href={shareWhatsappUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="btn"
+          style={{
+            backgroundColor: '#16a34a',
+            color: '#ffffff',
+            textDecoration: 'none',
+          }}
+        >
+          💬 {activeTab === 'en' ? 'Share on WhatsApp' : 'Enviar por WhatsApp'}
+        </a>
         {cardSlug && (
           <button type="button" onClick={copiarEnlace} className="btn btn-secondary">
             🔗 {copied ? t.card.copied : t.card.copyLink}

@@ -25,7 +25,8 @@ export default function CrearTarjetaPage() {
   const [colorAcento, setColorAcento] = useState('#0284c7')
   const [redes, setRedes] = useState<RedSocial[]>([
     { plataforma: 'LinkedIn', url: '' },
-    { plataforma: 'GitHub', url: '' },
+    { plataforma: 'WhatsApp', url: '' },
+    { plataforma: 'Instagram', url: '' },
   ])
 
   const [saving, setSaving] = useState(false)
