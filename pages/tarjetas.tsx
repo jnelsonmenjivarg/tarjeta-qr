@@ -1,5 +1,5 @@
 // pages/tarjetas.tsx
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import Layout from '../components/Layout'
 import TarjetaPerfil from '../components/TarjetaPerfil'
@@ -23,8 +23,9 @@ export default function TarjetasDirectoryPage() {
   const [sessionUser, setSessionUser] = useState<SessionUser | null>(null)
   const [authChecked, setAuthChecked] = useState(false)
   const [cards, setCards] = useState<PerfilData[]>([])
+  const [selectedIndex, setSelectedIndex] = useState<number>(0)
   const [loading, setLoading] = useState(true)
-  const [query, setQuery] = useState('')
+  const detailRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const loadForCurrentUser = () => {
@@ -40,6 +41,7 @@ export default function TarjetasDirectoryPage() {
 
       const localBackup = getLocalUserCards(parsedUser.usuario)
       setCards(localBackup)
+      setSelectedIndex(0)
       setLoading(true)
 
       const params = new URLSearchParams({
@@ -51,11 +53,14 @@ export default function TarjetasDirectoryPage() {
         .then((r) => r.json())
         .then((d) => {
           const apiCards = Array.isArray(d.cards) ? d.cards : []
-          setCards(mergeUserCards(apiCards, localBackup))
+          const merged = mergeUserCards(apiCards, localBackup)
+          setCards(merged)
+          setSelectedIndex(0)
           setLoading(false)
         })
         .catch(() => {
           setCards(localBackup)
+          setSelectedIndex(0)
           setLoading(false)
         })
     }
@@ -65,16 +70,14 @@ export default function TarjetasDirectoryPage() {
     return () => window.removeEventListener('conectaqr-auth-change', loadForCurrentUser)
   }, [])
 
-  const filtered = cards.filter((c) => {
-    const q = query.trim().toLowerCase()
-    if (!q) return true
-    return (
-      c.nombre?.toLowerCase().includes(q) ||
-      c.profesion?.toLowerCase().includes(q) ||
-      c.profesionEn?.toLowerCase().includes(q) ||
-      c.empresa?.toLowerCase().includes(q)
-    )
-  })
+  const handleSelectRow = (idx: number) => {
+    setSelectedIndex(idx)
+    if (detailRef.current) {
+      detailRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    }
+  }
+
+  const selectedCard = cards[selectedIndex] || cards[0] || null
 
   const pageTitle = lang === 'en' ? 'My Digital Business Cards' : 'Mis Tarjetas Digitales'
   const pageSubtitle = sessionUser
@@ -85,10 +88,16 @@ export default function TarjetasDirectoryPage() {
     ? 'Sign in to view and manage your own digital QR business cards.'
     : 'Inicia sesión para visualizar y gestionar únicamente tus propias tarjetas digitales QR.'
 
+  const templateLabel = (tpl?: string) => {
+    if (tpl === 'corporativa') return t.create.templates.corporativa
+    if (tpl === 'oscura') return t.create.templates.oscura
+    return t.create.templates.moderna
+  }
+
   return (
     <Layout title={`${pageTitle} | ConectaQR`} description={pageSubtitle}>
       <div className="container" style={{ paddingTop: '36px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px', marginBottom: '24px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px', marginBottom: '20px' }}>
           <div>
             <h1 style={{ margin: '0 0 6px 0', fontSize: '30px' }}>{pageTitle}</h1>
             <p style={{ margin: 0, color: '#475569' }}>{pageSubtitle}</p>
@@ -149,85 +158,166 @@ export default function TarjetasDirectoryPage() {
               </div>
             )}
 
-            {cards.length > 0 && (
-              <input
-                className="input-field"
-                style={{ maxWidth: '420px', marginBottom: '28px' }}
-                placeholder={t.directory.searchPlaceholder}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            )}
-
             {loading && cards.length === 0 ? (
               <p>{t.card.loading}</p>
-            ) : (
-              <div className="grid-2" style={{ gap: '28px', alignItems: 'stretch' }}>
-                {filtered.map((card, i) => (
-                  <div key={card._id || card.slug || i} className="card-box">
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                      <span style={{ fontSize: '12px', color: '#0369a1', fontWeight: 700 }}>
-                        🪪 #{i + 1} • {card.propietario || sessionUser?.usuario}
-                      </span>
-                      <span
-                        style={{
-                          fontSize: '11px',
-                          fontWeight: 700,
-                          padding: '3px 10px',
-                          borderRadius: '999px',
-                          backgroundColor: card.origen === 'sanity' ? '#ede9fe' : '#e0f2fe',
-                          color: card.origen === 'sanity' ? '#6d28d9' : '#0369a1',
-                        }}
-                      >
-                        {card.origen === 'sanity' ? t.card.sourceSanity : t.card.sourceMysql}
-                      </span>
-                    </div>
-                    <TarjetaPerfil perfil={card} showOpenLink />
-                  </div>
-                ))}
-
-                <Link
-                  href="/crear-tarjeta"
-                  className="card-box"
-                  style={{
-                    textDecoration: 'none',
-                    border: '2px dashed #93c5fd',
-                    backgroundColor: '#f8fafc',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    minHeight: '320px',
-                    textAlign: 'center',
-                    gap: '12px',
-                  }}
-                >
-                  <div
-                    style={{
-                      width: '60px',
-                      height: '60px',
-                      borderRadius: '50%',
-                      backgroundColor: '#dbeafe',
-                      color: '#0284c7',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontSize: '28px',
-                      fontWeight: 800,
-                    }}
-                  >
-                    +
-                  </div>
-                  <div style={{ fontSize: '18px', fontWeight: 700, color: '#0f172a' }}>
-                    {lang === 'en' ? 'Create New Digital Card' : 'Crear Nueva Tarjeta Digital'}
-                  </div>
-                  <div style={{ fontSize: '13px', color: '#475569', maxWidth: '280px' }}>
-                    {lang === 'en'
-                      ? 'You can create multiple bilingual QR cards under your account (e.g., personal, business, or consulting).'
-                      : 'Puedes crear todas las tarjetas bilingües QR que necesites en tu cuenta (personal, empresa o consultoría).'}
-                  </div>
+            ) : cards.length === 0 ? (
+              <div className="card-box" style={{ textAlign: 'center', padding: '32px' }}>
+                <p style={{ margin: '0 0 16px 0', color: '#475569', fontSize: '15px' }}>
+                  {lang === 'en'
+                    ? 'You have not created any cards under this user account yet.'
+                    : 'Aún no tienes tarjetas creadas con este usuario.'}
+                </p>
+                <Link href="/crear-tarjeta" className="btn btn-primary">
+                  ➕ {lang === 'en' ? 'Create My First Card' : 'Crear mi primera tarjeta'}
                 </Link>
               </div>
+            ) : (
+              <>
+                {/* ── MAESTRO: Tabla / Lista de tarjetas del usuario ── */}
+                <div className="card-box" style={{ marginBottom: '28px', overflowX: 'auto' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
+                    <h2 style={{ margin: 0, fontSize: '18px', color: '#0f172a' }}>
+                      📋 {lang === 'en' ? 'Your Cards List (Click a row to view design below)' : 'Listado de tus Tarjetas (Haz clic en una fila para ver su diseño abajo)'}
+                    </h2>
+                    <span style={{ fontSize: '12px', color: '#64748b', fontWeight: 600 }}>
+                      {lang === 'en' ? `${cards.length} card(s)` : `${cards.length} tarjeta(s)`}
+                    </span>
+                  </div>
+
+                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13.5px' }}>
+                    <thead>
+                      <tr style={{ textAlign: 'left', borderBottom: '2px solid #cbd5e1', backgroundColor: '#f8fafc' }}>
+                        <th style={{ padding: '10px 12px' }}>#</th>
+                        <th style={{ padding: '10px 12px' }}>{lang === 'en' ? 'Name' : 'Nombre'}</th>
+                        <th style={{ padding: '10px 12px' }}>{lang === 'en' ? 'Profession (ES / EN)' : 'Profesión (ES / EN)'}</th>
+                        <th style={{ padding: '10px 12px' }}>{lang === 'en' ? 'Company' : 'Empresa'}</th>
+                        <th style={{ padding: '10px 12px' }}>{lang === 'en' ? 'Template' : 'Plantilla'}</th>
+                        <th style={{ padding: '10px 12px' }}>{lang === 'en' ? 'Origin' : 'Origen'}</th>
+                        <th style={{ padding: '10px 12px', textAlign: 'right' }}>{lang === 'en' ? 'Action' : 'Acción'}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {cards.map((card, idx) => {
+                        const isSelected = idx === selectedIndex
+                        return (
+                          <tr
+                            key={card._id || card.slug || idx}
+                            onClick={() => handleSelectRow(idx)}
+                            style={{
+                              cursor: 'pointer',
+                              borderBottom: '1px solid #e2e8f0',
+                              backgroundColor: isSelected ? '#e0f2fe' : '#ffffff',
+                              transition: 'background-color 0.15s',
+                            }}
+                          >
+                            <td style={{ padding: '11px 12px', fontWeight: 700, color: '#0369a1' }}>
+                              #{idx + 1}
+                            </td>
+                            <td style={{ padding: '11px 12px', fontWeight: 700, color: '#0f172a' }}>
+                              {card.nombre}
+                            </td>
+                            <td style={{ padding: '11px 12px', color: '#334155' }}>
+                              <div>{card.profesion}</div>
+                              {card.profesionEn && (
+                                <div style={{ fontSize: '11.5px', color: '#64748b' }}>🇺🇸 {card.profesionEn}</div>
+                              )}
+                            </td>
+                            <td style={{ padding: '11px 12px', color: '#475569' }}>
+                              {card.empresa || '—'}
+                            </td>
+                            <td style={{ padding: '11px 12px' }}>
+                              <span
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '6px',
+                                  fontSize: '12px',
+                                  fontWeight: 600,
+                                }}
+                              >
+                                <span
+                                  style={{
+                                    width: '10px',
+                                    height: '10px',
+                                    borderRadius: '50%',
+                                    backgroundColor: card.colorAcento || '#0284c7',
+                                    display: 'inline-block',
+                                  }}
+                                />
+                                {templateLabel(card.plantilla)}
+                              </span>
+                            </td>
+                            <td style={{ padding: '11px 12px' }}>
+                              <span
+                                style={{
+                                  fontSize: '11px',
+                                  fontWeight: 700,
+                                  padding: '3px 9px',
+                                  borderRadius: '999px',
+                                  backgroundColor: card.origen === 'sanity' ? '#ede9fe' : '#e0f2fe',
+                                  color: card.origen === 'sanity' ? '#6d28d9' : '#0369a1',
+                                }}
+                              >
+                                {card.origen === 'sanity' ? t.card.sourceSanity : t.card.sourceMysql}
+                              </span>
+                            </td>
+                            <td style={{ padding: '11px 12px', textAlign: 'right' }}>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  handleSelectRow(idx)
+                                }}
+                                className={`btn ${isSelected ? 'btn-primary' : 'btn-secondary'}`}
+                                style={{ padding: '5px 12px', fontSize: '12px' }}
+                              >
+                                {isSelected
+                                  ? lang === 'en'
+                                    ? '✓ Viewing'
+                                    : '✓ Viendo abajo'
+                                  : lang === 'en'
+                                  ? 'View Design'
+                                  : 'Ver diseño'}
+                              </button>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* ── DETALLE: Diseño de la tarjeta seleccionada (Izquierda Inglés | Derecha Español) ── */}
+                {selectedCard && (
+                  <div ref={detailRef} className="card-box">
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: '10px',
+                        marginBottom: '20px',
+                        paddingBottom: '12px',
+                        borderBottom: '1px solid #e2e8f0',
+                      }}
+                    >
+                      <div>
+                        <h2 style={{ margin: '0 0 4px 0', fontSize: '20px', color: '#0f172a' }}>
+                          🪪 {lang === 'en' ? `Selected Card #${selectedIndex + 1}:` : `Diseño de Tarjeta #${selectedIndex + 1}:`} {selectedCard.nombre}
+                        </h2>
+                        <div style={{ fontSize: '13px', color: '#64748b' }}>
+                          {lang === 'en'
+                            ? 'Left: English version  •  Right: Spanish version'
+                            : 'Izquierda: Versión en Inglés  •  Derecha: Versión en Español'}
+                        </div>
+                      </div>
+                    </div>
+
+                    <TarjetaPerfil perfil={selectedCard} showOpenLink sideBySide />
+                  </div>
+                )}
+              </>
             )}
           </>
         )}

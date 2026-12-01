@@ -12,11 +12,13 @@ import { useLanguage } from '../lib/i18n'
 interface TarjetaPerfilProps {
   perfil?: PerfilData | null
   showOpenLink?: boolean
+  sideBySide?: boolean
 }
 
 export default function TarjetaPerfil({
   perfil: propPerfil,
   showOpenLink = false,
+  sideBySide = false,
 }: TarjetaPerfilProps) {
   const { lang, t } = useLanguage()
   const [fetchedPerfil, setFetchedPerfil] = useState<PerfilData | null>(null)
@@ -369,6 +371,110 @@ export default function TarjetaPerfil({
     justifyContent: 'center',
     gap: '6px',
   })
+
+  if (sideBySide) {
+    const shareTextEn = `Check out ${perfil.nombre}'s digital QR card on ConectaQR: ${shareableCardUrl}`
+    const shareTextEs = `Mira la tarjeta digital QR de ${perfil.nombre} en ConectaQR: ${shareableCardUrl}`
+
+    return (
+      <div style={{ width: '100%' }}>
+        <div className="grid-2" style={{ gap: '28px', alignItems: 'start' }}>
+          {/* IZQUIERDA: ENGLISH */}
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%' }}>
+            <div
+              style={{
+                fontWeight: 800,
+                fontSize: '14px',
+                color: '#0369a1',
+                marginBottom: '12px',
+                padding: '5px 14px',
+                borderRadius: '999px',
+                backgroundColor: '#e0f2fe',
+              }}
+            >
+              🇺🇸 English (Left)
+            </div>
+            <CardContent cardLang="en" cardRef={tarjetaRefEn} />
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '8px', marginTop: '14px' }}>
+              <button type="button" onClick={() => descargarTarjeta('en')} className="btn btn-primary">
+                📥 Download PNG (EN)
+              </button>
+              <button type="button" onClick={() => descargarVCard('en')} className="btn btn-secondary">
+                📇 Save vCard (EN)
+              </button>
+              <a
+                href={`https://api.whatsapp.com/send?text=${encodeURIComponent(shareTextEn)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn"
+                style={{ backgroundColor: '#16a34a', color: '#ffffff', textDecoration: 'none' }}
+              >
+                💬 Share on WhatsApp
+              </a>
+            </div>
+          </div>
+
+          {/* DERECHA: ESPAÑOL */}
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%' }}>
+            <div
+              style={{
+                fontWeight: 800,
+                fontSize: '14px',
+                color: '#0369a1',
+                marginBottom: '12px',
+                padding: '5px 14px',
+                borderRadius: '999px',
+                backgroundColor: '#e0f2fe',
+              }}
+            >
+              🇸🇻 Español (Derecha)
+            </div>
+            <CardContent cardLang="es" cardRef={tarjetaRefEs} />
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '8px', marginTop: '14px' }}>
+              <button type="button" onClick={() => descargarTarjeta('es')} className="btn btn-primary">
+                📥 Descargar PNG (ES)
+              </button>
+              <button type="button" onClick={() => descargarVCard('es')} className="btn btn-secondary">
+                📇 Guardar vCard (ES)
+              </button>
+              <a
+                href={`https://api.whatsapp.com/send?text=${encodeURIComponent(shareTextEs)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn"
+                style={{ backgroundColor: '#16a34a', color: '#ffffff', textDecoration: 'none' }}
+              >
+                💬 Enviar por WhatsApp
+              </a>
+            </div>
+          </div>
+        </div>
+
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'center',
+            gap: '10px',
+            flexWrap: 'wrap',
+            marginTop: '20px',
+            paddingTop: '16px',
+            borderTop: '1px solid #e2e8f0',
+          }}
+        >
+          {cardSlug && (
+            <button type="button" onClick={copiarEnlace} className="btn btn-secondary">
+              🔗 {copied ? t.card.copied : t.card.copyLink}
+            </button>
+          )}
+          {showOpenLink && cardSlug && (
+            <Link href={`/tarjeta/${cardSlug}`} className="btn btn-secondary">
+              ↗ {t.card.viewCard}
+            </Link>
+          )}
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%' }}>
