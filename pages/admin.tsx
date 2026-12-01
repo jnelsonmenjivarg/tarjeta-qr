@@ -435,17 +435,17 @@ export default function AdminMysqlPage() {
                 </h2>
                 <p style={{ margin: '0 0 14px 0', fontSize: '13px', color: '#78350f' }}>
                   {lang === 'en'
-                    ? 'Available roles: 1) User (sees only own account & history, can only inactivate self)  •  2) Administrator (sees all users, manages roles, forces deactivation & clears table).'
-                    : 'Roles disponibles: 1) Usuario (solo ve su cuenta e historial y se inactiva a sí mismo)  •  2) Administrador (ve todos los usuarios, administra roles, fuerza bajas y limpia la tabla).'}
+                    ? 'Click any user row in the table below (or choose from the list) to load the user here, select the Role (User / Administrator), and press Save Role.'
+                    : 'Haz clic sobre cualquier registro en la tabla de abajo (o elígelo en la lista) para cargarlo aquí, cambia su Rol (Usuario / Administrador) y presiona Guardar Rol.'}
                 </p>
 
                 <form
                   onSubmit={handleAssignRoleForm}
                   style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'flex-end' }}
                 >
-                  <div style={{ flex: '1 1 220px' }}>
+                  <div style={{ flex: '1 1 240px' }}>
                     <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, marginBottom: '4px', color: '#78350f' }}>
-                      {lang === 'en' ? 'Select User' : 'Seleccionar Usuario'}
+                      {lang === 'en' ? 'Selected User' : 'Usuario Seleccionado'}
                     </label>
                     <select
                       className="input-field"
@@ -459,11 +459,11 @@ export default function AdminMysqlPage() {
                       }}
                     >
                       <option value="">
-                        {lang === 'en' ? '-- Choose user --' : '-- Elegir usuario --'}
+                        {lang === 'en' ? '-- Click a row below or choose user --' : '-- Haz clic en una fila abajo o elige usuario --'}
                       </option>
                       {usuarios.map((u, idx) => (
                         <option key={`${u.usuario}-${idx}`} value={u.usuario}>
-                          {u.usuario} ({u.correo}) — {u.rol === 'admin' ? 'Administrador' : 'Usuario'}
+                          {u.usuario} ({u.correo})
                         </option>
                       ))}
                     </select>
@@ -471,10 +471,11 @@ export default function AdminMysqlPage() {
 
                   <div style={{ flex: '1 1 200px' }}>
                     <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, marginBottom: '4px', color: '#78350f' }}>
-                      {lang === 'en' ? 'Assign Role' : 'Asignar Rol'}
+                      {lang === 'en' ? 'Role (User / Administrator)' : 'Rol (Usuario / Administrador)'}
                     </label>
                     <select
                       className="input-field"
+                      disabled={!roleTargetUser}
                       value={roleValue}
                       onChange={(e) => setRoleValue(e.target.value as RolUsuario)}
                     >
@@ -483,7 +484,12 @@ export default function AdminMysqlPage() {
                     </select>
                   </div>
 
-                  <button type="submit" className="btn btn-primary" style={{ height: '42px' }}>
+                  <button
+                    type="submit"
+                    disabled={!roleTargetUser}
+                    className="btn btn-primary"
+                    style={{ height: '42px', opacity: roleTargetUser ? 1 : 0.6 }}
+                  >
                     💾 {lang === 'en' ? 'Save Role' : 'Guardar Rol'}
                   </button>
                 </form>
@@ -521,42 +527,54 @@ export default function AdminMysqlPage() {
                         Boolean(activeUser) &&
                         activeUser!.usuario.toLowerCase() === u.usuario.toLowerCase()
                       const userRol: RolUsuario = u.rol === 'admin' ? 'admin' : 'usuario'
+                      const isSelectedForRole =
+                        isAdmin && roleTargetUser.toLowerCase() === u.usuario.toLowerCase()
 
                       return (
-                        <tr key={`${u.id_usuario}-${idx}`} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                        <tr
+                          key={`${u.id_usuario}-${idx}`}
+                          onClick={() => {
+                            if (!isAdmin) return
+                            setRoleTargetUser(u.usuario)
+                            setRoleValue(userRol)
+                          }}
+                          style={{
+                            borderBottom: '1px solid #f1f5f9',
+                            cursor: isAdmin ? 'pointer' : 'default',
+                            backgroundColor: isSelectedForRole ? '#fef3c7' : 'transparent',
+                            transition: 'background-color 0.15s',
+                          }}
+                          title={
+                            isAdmin
+                              ? lang === 'en'
+                                ? 'Click to load this user in the Role Administration panel above'
+                                : 'Haz clic para cargar este usuario arriba en Administración de Roles'
+                              : undefined
+                          }
+                        >
                           <td style={{ padding: '10px' }}>{idx + 1}</td>
                           <td style={{ padding: '10px', fontWeight: 600 }}>{u.usuario}</td>
                           <td style={{ padding: '10px' }}>{u.correo}</td>
                           <td style={{ padding: '10px' }}>
-                            {isAdmin ? (
-                              <select
-                                value={userRol}
-                                onChange={(e) => handleChangeRole(u, e.target.value as RolUsuario)}
-                                style={{
-                                  padding: '4px 8px',
-                                  borderRadius: '6px',
-                                  border: '1px solid #cbd5e1',
-                                  fontSize: '12px',
-                                  fontWeight: 600,
-                                }}
-                              >
-                                <option value="admin">Administrador</option>
-                                <option value="usuario">Usuario</option>
-                              </select>
-                            ) : (
-                              <span
-                                style={{
-                                  padding: '3px 9px',
-                                  borderRadius: '999px',
-                                  fontSize: '11px',
-                                  fontWeight: 700,
-                                  backgroundColor: '#e0f2fe',
-                                  color: '#0369a1',
-                                }}
-                              >
-                                {lang === 'en' ? 'USER' : 'USUARIO'}
-                              </span>
-                            )}
+                            <span
+                              style={{
+                                padding: '3px 10px',
+                                borderRadius: '999px',
+                                fontSize: '11px',
+                                fontWeight: 700,
+                                backgroundColor: userRol === 'admin' ? '#fef3c7' : '#e0f2fe',
+                                color: userRol === 'admin' ? '#92400e' : '#0369a1',
+                                border: userRol === 'admin' ? '1px solid #fde68a' : '1px solid #bae6fd',
+                              }}
+                            >
+                              {userRol === 'admin'
+                                ? lang === 'en'
+                                  ? 'Administrator'
+                                  : 'Administrador'
+                                : lang === 'en'
+                                ? 'User'
+                                : 'Usuario'}
+                            </span>
                           </td>
                           <td style={{ padding: '10px' }}>
                             <span
@@ -578,7 +596,10 @@ export default function AdminMysqlPage() {
                             {u.estado === 'activo' && (isSelf || isAdmin) ? (
                               <button
                                 type="button"
-                                onClick={() => handleInactivarOrReactivar(u)}
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  handleInactivarOrReactivar(u)
+                                }}
                                 className="btn btn-secondary"
                                 style={{
                                   padding: '5px 12px',
@@ -598,7 +619,10 @@ export default function AdminMysqlPage() {
                             ) : u.estado === 'baja' && isAdmin ? (
                               <button
                                 type="button"
-                                onClick={() => handleInactivarOrReactivar(u)}
+                                onClick={(e) => {
+                                  e.stopPropagation()
+                                  handleInactivarOrReactivar(u)
+                                }}
                                 className="btn btn-secondary"
                                 style={{ padding: '5px 12px', fontSize: '12px' }}
                               >
