@@ -54,6 +54,8 @@ async function fetchAllCards(): Promise<PerfilData[]> {
         plantilla: (r.plantilla as any) || 'moderna',
         colorAcento: r.color_acento || '#0284c7',
         redesSociales: redes,
+        propietario: r.propietario || '',
+        propietarioCorreo: r.propietario_correo || '',
         origen: 'mysql' as const,
       }
     })
@@ -64,10 +66,52 @@ async function fetchAllCards(): Promise<PerfilData[]> {
   return [...getMemCards(), ...mysqlCards, ...sanityCards]
 }
 
+function belongsToUser(card: PerfilData, usuario: string, correo: string): boolean {
+  const u = usuario.trim().toLowerCase()
+  const c = correo.trim().toLowerCase()
+  if (!u && !c) return false
+
+  const owner = (card.propietario || '').trim().toLowerCase()
+  const ownerEmail = (card.propietarioCorreo || '').trim().toLowerCase()
+  const cardEmail = (card.correo || '').trim().toLowerCase()
+
+  if (owner) {
+    if (u && owner === u) return true
+    if (c && (owner === c || ownerEmail === c)) return true
+    return false
+  }
+
+  // Legacy cards created before owner field existed: match by email if available
+  if (c && (ownerEmail === c || cardEmail === c)) return true
+
+  return false
+}
+
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method === 'GET') {
-    const cards = await fetchAllCards()
-    return res.status(200).json({ cards })
+    const mode = String(req.query.mode || '')
+    const usuario = String(req.query.usuario || '').trim()
+    const correo = String(req.query.correo || '').trim()
+
+    const allCards = await fetchAllCards()
+
+    if (mode === 'featured') {
+      if (usuario || correo) {
+        const myCards = allCards.filter((card) => belongsToUser(card, usuario, correo))
+        if (myCards.length > 0) {
+          return res.status(200).json({ cards: [myCards[0]] })
+        }
+      }
+      return res.status(200).json({ cards: allCards.length > 0 ? [allCards[0]] : [] })
+    }
+
+    // Strict per-user visibility: only return cards belonging to the logged-in user
+    if (!usuario && !correo) {
+      return res.status(200).json({ cards: [] })
+    }
+
+    const userCards = allCards.filter((card) => belongsToUser(card, usuario, correo))
+    return res.status(200).json({ cards: userCards })
   }
 
   if (req.method === 'POST') {
@@ -75,6 +119,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const body = req.body as PerfilData
       const nombre = (body.nombre || '').trim()
       const profesion = (body.profesion || '').trim()
+      const propietario = (body.propietario || '').trim()
+      const propietarioCorreo = (body.propietarioCorreo || '').trim().toLowerCase()
+
+      if (!propietario) {
+        return res.status(401).json({
+          error: 'Debes iniciar sesión para crear y guardar tus tarjetas.',
+        })
+      }
 
       if (!nombre || !profesion) {
         return res.status(400).json({
@@ -123,6 +175,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           plantilla: body.plantilla || 'moderna',
           colorAcento: body.colorAcento || '#0284c7',
           destacado: true,
+          propietario,
+          propietarioCorreo,
           ...(fotografiaField ? { fotografia: fotografiaField } : {}),
           redesSociales: redes.map((r, i) => ({
             _key: `red-${i}-${Date.now()}`,
@@ -146,8 +200,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         const pool = getPool()
         const [result] = await pool.query<any>(
           `INSERT INTO wp_tarjetas_locales
-            (slug, nombre, profesion, profesion_en, empresa, biografia, biografia_en, correo, telefono, sitio_web, ubicacion, foto_url, url_qr, plantilla, color_acento, redes_json)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            (slug, nombre, profesion, profesion_en, empresa, biografia, biografia_en, correo, telefono, sitio_web, ubicacion, foto_url, url_qr, plantilla, color_acento, redes_json, propietario, propietario_correo)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             uniqueSlug,
             nombre,
@@ -165,6 +219,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             body.plantilla || 'moderna',
             body.colorAcento || '#0284c7',
             JSON.stringify(redes),
+            propietario,
+            propietarioCorreo,
           ]
         )
 
@@ -195,6 +251,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           plantilla: body.plantilla || 'moderna',
           colorAcento: body.colorAcento || '#0284c7',
           redesSociales: redes,
+          propietario,
+          propietarioCorreo,
           origen: 'sanity',
         })
         return res.status(201).json({

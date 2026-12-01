@@ -21,11 +21,15 @@ export default function TarjetaPerfil({
   const { lang, t } = useLanguage()
   const [fetchedPerfil, setFetchedPerfil] = useState<PerfilData | null>(null)
   const [loading, setLoading] = useState<boolean>(!propPerfil)
-  const [activeTab, setActiveTab] = useState<Lang>('es')
+  const [activeTab, setActiveTab] = useState<Lang>(lang)
   const [copied, setCopied] = useState(false)
   const [originUrl, setOriginUrl] = useState('http://localhost:3000')
   const tarjetaRefEs = useRef<HTMLDivElement>(null)
   const tarjetaRefEn = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    setActiveTab(lang)
+  }, [lang])
 
   useEffect(() => {
     if (typeof window !== 'undefined') {

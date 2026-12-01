@@ -8,6 +8,8 @@ import { PerfilData, PlantillaTarjeta, RedSocial } from '../lib/types'
 
 export default function CrearTarjetaPage() {
   const { lang, t } = useLanguage()
+  const [sessionUser, setSessionUser] = useState<{ usuario: string; correo: string } | null>(null)
+  const [authChecked, setAuthChecked] = useState(false)
 
   const [nombre, setNombre] = useState('')
   const [profesion, setProfesion] = useState('')
@@ -32,6 +34,20 @@ export default function CrearTarjetaPage() {
   const [saving, setSaving] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
   const [savedResult, setSavedResult] = useState<{ slug: string; origen: string } | null>(null)
+
+  React.useEffect(() => {
+    try {
+      const saved = localStorage.getItem('conectaqr_user')
+      if (saved) {
+        const parsed = JSON.parse(saved)
+        setSessionUser(parsed)
+        if (parsed?.correo) setCorreo((prev) => prev || parsed.correo)
+      }
+    } catch {
+      // ignore
+    }
+    setAuthChecked(true)
+  }, [])
 
   const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -82,6 +98,14 @@ export default function CrearTarjetaPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!sessionUser) {
+      setErrorMsg(
+        lang === 'en'
+          ? 'Please sign in first so this card is linked exclusively to your account.'
+          : 'Inicia sesión primero para que esta tarjeta quede vinculada únicamente a tu usuario.'
+      )
+      return
+    }
     setErrorMsg('')
     setSavedResult(null)
     setSaving(true)
@@ -105,6 +129,8 @@ export default function CrearTarjetaPage() {
           urlQr,
           plantilla,
           colorAcento,
+          propietario: sessionUser.usuario,
+          propietarioCorreo: sessionUser.correo,
           redesSociales: redes.filter((r) => r.plataforma.trim() && r.url.trim()),
         }),
       })
@@ -125,7 +151,42 @@ export default function CrearTarjetaPage() {
     <Layout title={t.seo.createTitle} description={t.seo.createDesc}>
       <div className="container" style={{ paddingTop: '36px' }}>
         <h1 style={{ margin: '0 0 8px 0', fontSize: '30px' }}>{t.create.title}</h1>
-        <p style={{ margin: '0 0 28px 0', color: '#475569' }}>{t.create.subtitle}</p>
+        <p style={{ margin: '0 0 20px 0', color: '#475569' }}>{t.create.subtitle}</p>
+
+        {authChecked && !sessionUser && (
+          <div
+            className="card-box"
+            style={{
+              marginBottom: '24px',
+              backgroundColor: '#eff6ff',
+              border: '1px solid #bfdbfe',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '12px',
+            }}
+          >
+            <div style={{ fontSize: '14px', color: '#1e3a8a' }}>
+              🔐{' '}
+              {lang === 'en'
+                ? 'Sign in or create an account so your saved cards are visible only to your user.'
+                : 'Inicia sesión o regístrate para guardar tus tarjetas de forma privada bajo tu usuario.'}
+            </div>
+            <Link href="/acceso" className="btn btn-primary" style={{ padding: '7px 14px', fontSize: '13px' }}>
+              {t.nav.auth}
+            </Link>
+          </div>
+        )}
+
+        {sessionUser && (
+          <div style={{ marginBottom: '20px', fontSize: '13px', color: '#0369a1', fontWeight: 600 }}>
+            👤{' '}
+            {lang === 'en'
+              ? `Creating private card for user: ${sessionUser.usuario} (${sessionUser.correo})`
+              : `Creando tarjeta privada para el usuario: ${sessionUser.usuario} (${sessionUser.correo})`}
+          </div>
+        )}
 
         <div className="grid-2" style={{ alignItems: 'start', gap: '28px' }}>
           {/* Formulario */}

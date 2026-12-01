@@ -7,21 +7,68 @@ import ShareButtons from '../components/ShareButtons'
 import { useLanguage } from '../lib/i18n'
 import { PerfilData } from '../lib/types'
 
+const DEMO_CARD: PerfilData = {
+  slug: 'ejemplo-conectaqr',
+  nombre: 'ConectaQR Demo',
+  profesion: 'Tarjeta Digital Bilingüe con Código QR',
+  profesionEn: 'Bilingual Digital QR Business Card',
+  empresa: 'ConectaQR Plataforma Gratuita',
+  biografia:
+    'Ejemplo interactivo en Español. Inicia sesión para crear y administrar tus propias tarjetas privadas en Español e Inglés.',
+  biografiaEn:
+    'Interactive English sample. Sign in to create and manage your own private cards in English and Spanish.',
+  correo: 'soporte@conectaqr.com',
+  telefono: '+50370000000',
+  ubicacion: 'Santa Tecla, El Salvador',
+  sitioWeb: 'https://tarjeta-qr-kappa.vercel.app',
+  plantilla: 'moderna',
+  colorAcento: '#0284c7',
+  redesSociales: [
+    { plataforma: 'LinkedIn', url: 'https://www.linkedin.com' },
+    { plataforma: 'Instagram', url: 'https://www.instagram.com' },
+  ],
+}
+
 export default function HomePage() {
-  const { t } = useLanguage()
-  const [featured, setFeatured] = useState<PerfilData | null | undefined>(undefined)
+  const { lang, t } = useLanguage()
+  const [featured, setFeatured] = useState<PerfilData>(DEMO_CARD)
+  const [hasOwnCard, setHasOwnCard] = useState(false)
 
   useEffect(() => {
-    fetch('/api/tarjetas')
+    let savedUser: { usuario?: string; correo?: string } | null = null
+    try {
+      const raw = localStorage.getItem('conectaqr_user')
+      if (raw) savedUser = JSON.parse(raw)
+    } catch {
+      // ignore
+    }
+
+    if (!savedUser?.usuario && !savedUser?.correo) {
+      setFeatured(DEMO_CARD)
+      setHasOwnCard(false)
+      return
+    }
+
+    const params = new URLSearchParams({
+      usuario: savedUser.usuario || '',
+      correo: savedUser.correo || '',
+    })
+
+    fetch(`/api/tarjetas?${params.toString()}`)
       .then((r) => r.json())
       .then((d) => {
         if (Array.isArray(d.cards) && d.cards.length > 0) {
           setFeatured(d.cards[0])
+          setHasOwnCard(true)
         } else {
-          setFeatured(undefined)
+          setFeatured(DEMO_CARD)
+          setHasOwnCard(false)
         }
       })
-      .catch(() => setFeatured(undefined))
+      .catch(() => {
+        setFeatured(DEMO_CARD)
+        setHasOwnCard(false)
+      })
   }, [])
 
   return (
@@ -64,7 +111,7 @@ export default function HomePage() {
                 ✨ {t.home.ctaCreate}
               </Link>
               <Link href="/tarjetas" className="btn btn-secondary">
-                🪪 {t.home.ctaExplore}
+                🪪 {lang === 'en' ? 'My Cards' : 'Mis Tarjetas'}
               </Link>
             </div>
 
@@ -78,9 +125,15 @@ export default function HomePage() {
 
           <div className="card-box" style={{ backgroundColor: '#ffffff' }}>
             <div style={{ fontSize: '13px', fontWeight: 700, color: '#0284c7', textAlign: 'center', marginBottom: '10px' }}>
-              {t.home.featuredTitle}
+              {hasOwnCard
+                ? lang === 'en'
+                  ? 'Your latest digital card'
+                  : 'Tu tarjeta digital más reciente'
+                : lang === 'en'
+                ? 'Interactive Bilingual Demo Card (ES / EN)'
+                : 'Tarjeta Demostrativa Bilingüe (ES / EN)'}
             </div>
-            <TarjetaPerfil perfil={featured} showOpenLink />
+            <TarjetaPerfil perfil={featured} showOpenLink={hasOwnCard} />
           </div>
         </div>
       </section>

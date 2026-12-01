@@ -56,9 +56,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (result.conflict) {
         return res.status(409).json({ error: 'El usuario o correo ya se encuentra registrado.' })
       }
-      if (result.error) {
-        return res.status(500).json({ error: result.error })
-      }
       return res.status(201).json({
         ok: true,
         user: result.user,

@@ -17,6 +17,8 @@ export const PERFIL_FIELDS = `
   plantilla,
   colorAcento,
   destacado,
+  propietario,
+  propietarioCorreo,
   redesSociales
 `
 

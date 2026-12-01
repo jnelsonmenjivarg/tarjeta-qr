@@ -71,9 +71,22 @@ export async function ensureAppTables(): Promise<void> {
       plantilla VARCHAR(40) DEFAULT 'moderna',
       color_acento VARCHAR(20) DEFAULT '#0284c7',
       redes_json TEXT NULL,
+      propietario VARCHAR(100) NULL,
+      propietario_correo VARCHAR(120) NULL,
       fecha_creacion DATETIME DEFAULT CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
   `)
+
+  try {
+    await pool.query(`ALTER TABLE wp_tarjetas_locales ADD COLUMN propietario VARCHAR(100) NULL`)
+  } catch {
+    // Column already exists
+  }
+  try {
+    await pool.query(`ALTER TABLE wp_tarjetas_locales ADD COLUMN propietario_correo VARCHAR(120) NULL`)
+  } catch {
+    // Column already exists
+  }
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS wp_mensajes_contacto (

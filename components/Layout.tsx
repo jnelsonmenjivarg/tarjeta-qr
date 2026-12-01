@@ -15,6 +15,21 @@ export default function Layout({ title, description, children }: LayoutProps) {
   const { lang, setLang, t } = useLanguage()
   const router = useRouter()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [loggedUser, setLoggedUser] = useState<string | null>(null)
+
+  React.useEffect(() => {
+    try {
+      const raw = localStorage.getItem('conectaqr_user')
+      if (raw) {
+        const parsed = JSON.parse(raw)
+        setLoggedUser(parsed?.usuario || null)
+      } else {
+        setLoggedUser(null)
+      }
+    } catch {
+      setLoggedUser(null)
+    }
+  }, [router.asPath])
 
   const navLinks = [
     { href: '/', label: t.nav.home },
@@ -22,7 +37,7 @@ export default function Layout({ title, description, children }: LayoutProps) {
     { href: '/crear-tarjeta', label: t.nav.create, highlight: true },
     { href: '/blog', label: t.nav.blog },
     { href: '/contacto', label: t.nav.contact },
-    { href: '/acceso', label: t.nav.auth },
+    { href: '/acceso', label: loggedUser ? `👤 ${loggedUser}` : t.nav.auth },
     { href: '/admin', label: t.nav.admin },
   ]
 

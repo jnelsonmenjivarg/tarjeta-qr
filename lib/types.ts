@@ -29,6 +29,8 @@ export interface PerfilData {
   colorAcento?: string
   destacado?: boolean
   redesSociales?: RedSocial[]
+  propietario?: string
+  propietarioCorreo?: string
   origen?: 'sanity' | 'mysql'
 }
 

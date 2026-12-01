@@ -108,6 +108,16 @@ export const perfilSchema = defineType({
       initialValue: true,
     }),
     defineField({
+      name: 'propietario',
+      title: 'Usuario Propietario (Login)',
+      type: 'string',
+    }),
+    defineField({
+      name: 'propietarioCorreo',
+      title: 'Correo del Propietario',
+      type: 'string',
+    }),
+    defineField({
       name: 'redesSociales',
       title: 'Enlaces a Redes Sociales',
       type: 'array',
