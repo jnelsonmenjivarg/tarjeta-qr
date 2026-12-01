@@ -4,6 +4,7 @@ import Link from 'next/link'
 import Layout from '../components/Layout'
 import TarjetaPerfil from '../components/TarjetaPerfil'
 import { useLanguage } from '../lib/i18n'
+import { getActiveSession } from '../lib/session'
 import { PerfilData } from '../lib/types'
 
 interface SessionUser {
@@ -22,13 +23,7 @@ export default function TarjetasDirectoryPage() {
 
   useEffect(() => {
     const loadForCurrentUser = () => {
-      let parsedUser: SessionUser | null = null
-      try {
-        const saved = localStorage.getItem('conectaqr_user')
-        if (saved) parsedUser = JSON.parse(saved)
-      } catch {
-        // ignore
-      }
+      const parsedUser = getActiveSession()
       setSessionUser(parsedUser)
       setAuthChecked(true)
 

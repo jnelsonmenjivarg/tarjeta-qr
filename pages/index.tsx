@@ -5,6 +5,7 @@ import Layout from '../components/Layout'
 import TarjetaPerfil from '../components/TarjetaPerfil'
 import ShareButtons from '../components/ShareButtons'
 import { useLanguage } from '../lib/i18n'
+import { getActiveSession } from '../lib/session'
 import { PerfilData } from '../lib/types'
 
 const DEMO_CARD: PerfilData = {
@@ -35,40 +36,39 @@ export default function HomePage() {
   const [hasOwnCard, setHasOwnCard] = useState(false)
 
   useEffect(() => {
-    let savedUser: { usuario?: string; correo?: string } | null = null
-    try {
-      const raw = localStorage.getItem('conectaqr_user')
-      if (raw) savedUser = JSON.parse(raw)
-    } catch {
-      // ignore
-    }
-
-    if (!savedUser?.usuario && !savedUser?.correo) {
-      setFeatured(DEMO_CARD)
-      setHasOwnCard(false)
-      return
-    }
-
-    const params = new URLSearchParams({
-      usuario: savedUser.usuario || '',
-      correo: savedUser.correo || '',
-    })
-
-    fetch(`/api/tarjetas?${params.toString()}`)
-      .then((r) => r.json())
-      .then((d) => {
-        if (Array.isArray(d.cards) && d.cards.length > 0) {
-          setFeatured(d.cards[0])
-          setHasOwnCard(true)
-        } else {
-          setFeatured(DEMO_CARD)
-          setHasOwnCard(false)
-        }
-      })
-      .catch(() => {
+    const loadFeatured = () => {
+      const savedUser = getActiveSession()
+      if (!savedUser?.usuario && !savedUser?.correo) {
         setFeatured(DEMO_CARD)
         setHasOwnCard(false)
+        return
+      }
+
+      const params = new URLSearchParams({
+        usuario: savedUser.usuario || '',
+        correo: savedUser.correo || '',
       })
+
+      fetch(`/api/tarjetas?${params.toString()}`)
+        .then((r) => r.json())
+        .then((d) => {
+          if (Array.isArray(d.cards) && d.cards.length > 0) {
+            setFeatured(d.cards[0])
+            setHasOwnCard(true)
+          } else {
+            setFeatured(DEMO_CARD)
+            setHasOwnCard(false)
+          }
+        })
+        .catch(() => {
+          setFeatured(DEMO_CARD)
+          setHasOwnCard(false)
+        })
+    }
+
+    loadFeatured()
+    window.addEventListener('conectaqr-auth-change', loadFeatured)
+    return () => window.removeEventListener('conectaqr-auth-change', loadFeatured)
   }, [])
 
   return (

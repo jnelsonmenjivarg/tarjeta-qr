@@ -4,6 +4,7 @@ import Link from 'next/link'
 import Layout from '../components/Layout'
 import TarjetaPerfil from '../components/TarjetaPerfil'
 import { useLanguage } from '../lib/i18n'
+import { getActiveSession } from '../lib/session'
 import { PerfilData, PlantillaTarjeta, RedSocial } from '../lib/types'
 
 export default function CrearTarjetaPage() {
@@ -36,17 +37,15 @@ export default function CrearTarjetaPage() {
   const [savedResult, setSavedResult] = useState<{ slug: string; origen: string } | null>(null)
 
   React.useEffect(() => {
-    try {
-      const saved = localStorage.getItem('conectaqr_user')
-      if (saved) {
-        const parsed = JSON.parse(saved)
-        setSessionUser(parsed)
-        if (parsed?.correo) setCorreo((prev) => prev || parsed.correo)
-      }
-    } catch {
-      // ignore
+    const sync = () => {
+      const active = getActiveSession()
+      setSessionUser(active ? { usuario: active.usuario, correo: active.correo } : null)
+      if (active?.correo) setCorreo((prev) => prev || active.correo)
+      setAuthChecked(true)
     }
-    setAuthChecked(true)
+    sync()
+    window.addEventListener('conectaqr-auth-change', sync)
+    return () => window.removeEventListener('conectaqr-auth-change', sync)
   }, [])
 
   const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {

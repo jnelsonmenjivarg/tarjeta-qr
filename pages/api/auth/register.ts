@@ -1,7 +1,7 @@
 // pages/api/auth/register.ts
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { ensureAppTables, getPool } from '../../../lib/db'
-import { getClientIp, hashPassword } from '../../../lib/auth'
+import { hashPassword } from '../../../lib/auth'
 import { registerCloudUser } from '../../../lib/cloudStore'
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -18,7 +18,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   const passwordHash = hashPassword(password)
-  const ip = getClientIp(req)
 
   try {
     await ensureAppTables()
@@ -38,27 +37,20 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       [usuario, correo, passwordHash]
     )
 
-    await pool.query(
-      `INSERT INTO wp_historial_logins (id_usuario, usuario, direccion_ip, fecha_acceso)
-       VALUES (?, ?, ?, NOW())`,
-      [insertRes.insertId, usuario, ip]
-    )
-
     return res.status(201).json({
       ok: true,
-      user: { id_usuario: insertRes.insertId, usuario, correo, estado: 'activo' },
+      registered: { id_usuario: insertRes.insertId, usuario, correo, estado: 'activo' },
       origen: 'mysql',
     })
   } catch {
-    // Cloud fallback via Sanity when MySQL is unavailable (Vercel)
     try {
-      const result = await registerCloudUser(usuario, correo, passwordHash, ip)
+      const result = await registerCloudUser(usuario, correo, passwordHash)
       if (result.conflict) {
         return res.status(409).json({ error: 'El usuario o correo ya se encuentra registrado.' })
       }
       return res.status(201).json({
         ok: true,
-        user: result.user,
+        registered: result.user,
         origen: 'sanity',
       })
     } catch (cloudErr: any) {

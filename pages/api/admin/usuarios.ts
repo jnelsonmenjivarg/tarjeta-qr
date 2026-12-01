@@ -1,10 +1,13 @@
 // pages/api/admin/usuarios.ts
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { ensureAppTables, getPool } from '../../../lib/db'
-import { fetchCloudAdminData, toggleCloudUserEstado } from '../../../lib/cloudStore'
+import {
+  clearCloudAdminData,
+  fetchCloudAdminData,
+  toggleCloudUserEstado,
+} from '../../../lib/cloudStore'
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
-  // 1. Try local/configured MySQL first
   try {
     await ensureAppTables()
     const pool = getPool()
@@ -38,9 +41,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(200).json({ ok: true, estado: nuevoEstado, origen: 'mysql' })
     }
 
+    if (req.method === 'DELETE') {
+      await pool.query('SET FOREIGN_KEY_CHECKS = 0')
+      await pool.query('TRUNCATE TABLE wp_historial_logins')
+      await pool.query('TRUNCATE TABLE wp_control_usuarios')
+      await pool.query('SET FOREIGN_KEY_CHECKS = 1')
+      await clearCloudAdminData()
+      return res.status(200).json({ ok: true, cleared: true })
+    }
+
     return res.status(405).json({ error: 'Method not allowed' })
   } catch (mysqlErr) {
-    // 2. Automatic Cloud fallback (Sanity Cloud) when running on Vercel without MySQL
     try {
       if (req.method === 'GET') {
         const cloudData = await fetchCloudAdminData()
@@ -52,11 +63,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         if (!rawId) return res.status(400).json({ error: 'id_usuario inválido' })
         const nuevoEstado = await toggleCloudUserEstado(rawId)
         if (!nuevoEstado) {
-          return res.status(400).json({
-            error: 'Configura SANITY_API_TOKEN en Vercel para modificar estados en la nube.',
-          })
+          return res.status(404).json({ error: 'Usuario no encontrado' })
         }
         return res.status(200).json({ ok: true, estado: nuevoEstado, origen: 'sanity' })
+      }
+
+      if (req.method === 'DELETE') {
+        await clearCloudAdminData()
+        return res.status(200).json({ ok: true, cleared: true })
       }
 
       return res.status(405).json({ error: 'Method not allowed' })

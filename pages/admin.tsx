@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from 'react'
 import Layout from '../components/Layout'
 import { useLanguage } from '../lib/i18n'
+import { clearActiveSession } from '../lib/session'
 
 interface UsuarioRow {
   id_usuario: number | string
@@ -20,10 +21,11 @@ interface LoginRow {
 }
 
 export default function AdminMysqlPage() {
-  const { t } = useLanguage()
+  const { lang, t } = useLanguage()
   const [usuarios, setUsuarios] = useState<UsuarioRow[]>([])
   const [logins, setLogins] = useState<LoginRow[]>([])
   const [errorMsg, setErrorMsg] = useState('')
+  const [infoMsg, setInfoMsg] = useState('')
   const [loading, setLoading] = useState(true)
 
   const loadData = async () => {
@@ -58,6 +60,31 @@ export default function AdminMysqlPage() {
     loadData()
   }
 
+  const limpiarTablaCompleta = async () => {
+    const confirmText =
+      lang === 'en'
+        ? 'Are you sure you want to completely clear all users and login history?'
+        : '¿Seguro que deseas limpiar por completo la tabla de usuarios y el historial de logins?'
+    if (!window.confirm(confirmText)) return
+
+    setErrorMsg('')
+    setInfoMsg('')
+    const res = await fetch('/api/admin/usuarios', { method: 'DELETE' })
+    if (res.ok) {
+      clearActiveSession()
+      setInfoMsg(
+        lang === 'en'
+          ? 'Users and login history tables cleared completely.'
+          : 'Tabla de usuarios e historial de accesos limpiados por completo.'
+      )
+      loadData()
+    } else {
+      setErrorMsg(
+        lang === 'en' ? 'Could not clear users table.' : 'No se pudo limpiar la tabla de usuarios.'
+      )
+    }
+  }
+
   return (
     <Layout title={t.seo.adminTitle} description={t.seo.adminDesc}>
       <div className="container" style={{ paddingTop: '36px' }}>
@@ -66,10 +93,26 @@ export default function AdminMysqlPage() {
             <h1 style={{ margin: '0 0 6px 0', fontSize: '28px' }}>{t.admin.title}</h1>
             <p style={{ margin: 0, color: '#475569', fontSize: '14px' }}>{t.admin.subtitle}</p>
           </div>
-          <button type="button" onClick={loadData} className="btn btn-secondary">
-            ↻ {t.admin.refresh}
-          </button>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <button type="button" onClick={loadData} className="btn btn-secondary">
+              ↻ {t.admin.refresh}
+            </button>
+            <button
+              type="button"
+              onClick={limpiarTablaCompleta}
+              className="btn"
+              style={{ backgroundColor: '#dc2626', color: '#ffffff' }}
+            >
+              🗑️ {lang === 'en' ? 'Clear Users Table' : 'Limpiar tabla de usuarios'}
+            </button>
+          </div>
         </div>
+
+        {infoMsg && (
+          <div className="card-box" style={{ backgroundColor: '#dcfce7', color: '#166534', marginBottom: '20px' }}>
+            {infoMsg}
+          </div>
+        )}
 
         {errorMsg && (
           <div className="card-box" style={{ backgroundColor: '#fef2f2', color: '#991b1b', marginBottom: '20px' }}>

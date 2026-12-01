@@ -4,6 +4,7 @@ import Head from 'next/head'
 import Link from 'next/link'
 import { useRouter } from 'next/router'
 import { useLanguage } from '../lib/i18n'
+import { clearActiveSession, getActiveSession } from '../lib/session'
 
 interface LayoutProps {
   title: string
@@ -18,17 +19,8 @@ export default function Layout({ title, description, children }: LayoutProps) {
   const [loggedUser, setLoggedUser] = useState<string | null>(null)
 
   const syncUser = () => {
-    try {
-      const raw = localStorage.getItem('conectaqr_user')
-      if (raw) {
-        const parsed = JSON.parse(raw)
-        setLoggedUser(parsed?.usuario || null)
-      } else {
-        setLoggedUser(null)
-      }
-    } catch {
-      setLoggedUser(null)
-    }
+    const active = getActiveSession()
+    setLoggedUser(active?.usuario || null)
   }
 
   React.useEffect(() => {
@@ -38,12 +30,7 @@ export default function Layout({ title, description, children }: LayoutProps) {
   }, [router.asPath])
 
   const handleGlobalLogout = () => {
-    try {
-      localStorage.removeItem('conectaqr_user')
-      window.dispatchEvent(new Event('conectaqr-auth-change'))
-    } catch {
-      // ignore
-    }
+    clearActiveSession()
     setLoggedUser(null)
     router.push('/acceso')
   }

@@ -3,13 +3,12 @@ import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
 import Layout from '../components/Layout'
 import { useLanguage } from '../lib/i18n'
-
-interface SessionUser {
-  id_usuario: number | string
-  usuario: string
-  correo: string
-  estado: string
-}
+import {
+  ActiveSessionUser,
+  clearActiveSession,
+  getActiveSession,
+  saveActiveSession,
+} from '../lib/session'
 
 export default function AccesoPage() {
   const { lang, t } = useLanguage()
@@ -17,18 +16,13 @@ export default function AccesoPage() {
   const [usuario, setUsuario] = useState('')
   const [correo, setCorreo] = useState('')
   const [password, setPassword] = useState('')
-  const [user, setUser] = useState<SessionUser | null>(null)
+  const [user, setUser] = useState<ActiveSessionUser | null>(null)
   const [infoMsg, setInfoMsg] = useState('')
   const [errorMsg, setErrorMsg] = useState('')
   const [loading, setLoading] = useState(false)
 
   const syncFromStorage = () => {
-    try {
-      const saved = localStorage.getItem('conectaqr_user')
-      setUser(saved ? JSON.parse(saved) : null)
-    } catch {
-      setUser(null)
-    }
+    setUser(getActiveSession())
   }
 
   useEffect(() => {
@@ -54,24 +48,31 @@ export default function AccesoPage() {
       const data = await res.json()
       if (!res.ok) {
         setErrorMsg(data.error || 'Error')
+      } else if (mode === 'register') {
+        // Registration ONLY creates the user; it does NOT auto-authenticate
+        setPassword('')
+        setCorreo('')
+        setMode('login')
+        setInfoMsg(
+          lang === 'en'
+            ? `Account "${usuario}" registered successfully! Now enter your password below to sign in.`
+            : `¡Usuario "${usuario}" registrado correctamente! Ahora ingresa tu contraseña abajo para iniciar sesión.`
+        )
       } else {
-        setUser(data.user)
-        localStorage.setItem('conectaqr_user', JSON.stringify(data.user))
-        window.dispatchEvent(new Event('conectaqr-auth-change'))
+        const saved = saveActiveSession(data.user)
+        setUser(saved)
         setPassword('')
         setInfoMsg(
-          mode === 'login'
-            ? lang === 'en'
-              ? `Signed in successfully. IP logged (${data.ip}).`
-              : `Acceso correcto. IP registrada (${data.ip}).`
-            : lang === 'en'
-            ? 'Account created and session started.'
-            : 'Usuario creado e ingreso registrado.'
+          lang === 'en'
+            ? `Signed in successfully as ${data.user.usuario}. IP logged (${data.ip}).`
+            : `Sesión iniciada correctamente como ${data.user.usuario}. IP registrada (${data.ip}).`
         )
       }
     } catch {
       setErrorMsg(
-        lang === 'en' ? 'Could not connect to authentication server.' : 'No se pudo conectar con el servidor.'
+        lang === 'en'
+          ? 'Could not connect to authentication server.'
+          : 'No se pudo conectar con el servidor.'
       )
     } finally {
       setLoading(false)
@@ -79,14 +80,13 @@ export default function AccesoPage() {
   }
 
   const handleLogout = () => {
+    clearActiveSession()
     setUser(null)
     setInfoMsg('')
     setErrorMsg('')
     setUsuario('')
     setCorreo('')
     setPassword('')
-    localStorage.removeItem('conectaqr_user')
-    window.dispatchEvent(new Event('conectaqr-auth-change'))
   }
 
   return (
@@ -110,11 +110,6 @@ export default function AccesoPage() {
             <div style={{ fontSize: '15px', color: '#0f172a' }}>
               ✅ {t.auth.loggedAs} <strong>{user.usuario}</strong> ({user.correo})
             </div>
-            {infoMsg && (
-              <div style={{ padding: '10px', backgroundColor: '#dcfce7', color: '#166534', borderRadius: '8px', fontSize: '13px' }}>
-                {infoMsg}
-              </div>
-            )}
             <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
               <Link href="/tarjetas" className="btn btn-primary">
                 🪪 {lang === 'en' ? 'My Cards' : 'Mis Tarjetas'}
@@ -160,6 +155,7 @@ export default function AccesoPage() {
               onClick={() => {
                 setMode('register')
                 setErrorMsg('')
+                setInfoMsg('')
               }}
               className={`btn ${mode === 'register' ? 'btn-primary' : 'btn-secondary'}`}
               style={{ flex: 1 }}
@@ -167,6 +163,21 @@ export default function AccesoPage() {
               {t.auth.registerTab}
             </button>
           </div>
+
+          {infoMsg && (
+            <div
+              style={{
+                padding: '10px 12px',
+                backgroundColor: '#dcfce7',
+                color: '#166534',
+                borderRadius: '8px',
+                fontSize: '13px',
+                marginBottom: '14px',
+              }}
+            >
+              {infoMsg}
+            </div>
+          )}
 
           <form onSubmit={handleSubmit} autoComplete="off" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
             <div>
