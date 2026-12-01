@@ -355,18 +355,8 @@ export default function TarjetasDirectoryPage() {
                   gap: '10px',
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-                  <div style={{ fontSize: '15px', color: '#0f172a' }}>
-                    ✅ {t.auth.loggedAs} <strong>{sessionUser.usuario}</strong> ({sessionUser.correo})
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleSelfDeactivate}
-                    className="btn btn-secondary"
-                    style={{ padding: '6px 12px', fontSize: '12px', borderColor: '#fca5a5', color: '#b91c1c' }}
-                  >
-                    ⚠️ {lang === 'en' ? 'Deactivate My Account' : 'Darme de baja'}
-                  </button>
+                <div style={{ fontSize: '15px', color: '#0f172a' }}>
+                  ✅ {t.auth.loggedAs} <strong>{sessionUser.usuario}</strong> ({sessionUser.correo})
                 </div>
                 <div
                   style={{

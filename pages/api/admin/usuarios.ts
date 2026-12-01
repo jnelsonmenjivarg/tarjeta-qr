@@ -1,9 +1,11 @@
 // pages/api/admin/usuarios.ts
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { ensureAppTables, getPool } from '../../../lib/db'
+import { getClientIp } from '../../../lib/auth'
 import {
   clearCloudAdminData,
   fetchCloudAdminData,
+  logCloudAccess,
   RolUsuario,
   setCloudUserEstado,
   updateCloudUserRol,
@@ -12,17 +14,34 @@ import {
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   const actorUsuario = String(req.body?.actorUsuario || req.query?.actorUsuario || '').trim()
   const actorRol = String(req.body?.actorRol || req.query?.actorRol || 'usuario') as RolUsuario
+  const ip = getClientIp(req)
 
   try {
     await ensureAppTables()
     const pool = getPool()
 
     if (req.method === 'GET') {
+      if (actorRol === 'admin') {
+        const [usuarios] = await pool.query<any[]>(
+          'SELECT id_usuario, usuario, correo, rol, estado, fecha_alta, fecha_baja FROM wp_control_usuarios ORDER BY id_usuario DESC'
+        )
+        const [logins] = await pool.query<any[]>(
+          'SELECT id_log, id_usuario, usuario, operacion, direccion_ip, fecha_acceso FROM wp_historial_logins ORDER BY id_log DESC LIMIT 60'
+        )
+        return res.status(200).json({ usuarios, logins, origen: 'mysql' })
+      }
+
+      if (!actorUsuario) {
+        return res.status(200).json({ usuarios: [], logins: [], origen: 'mysql' })
+      }
+
       const [usuarios] = await pool.query<any[]>(
-        'SELECT id_usuario, usuario, correo, rol, estado, fecha_alta, fecha_baja FROM wp_control_usuarios ORDER BY id_usuario DESC'
+        'SELECT id_usuario, usuario, correo, rol, estado, fecha_alta, fecha_baja FROM wp_control_usuarios WHERE LOWER(usuario) = LOWER(?)',
+        [actorUsuario]
       )
       const [logins] = await pool.query<any[]>(
-        'SELECT id_log, id_usuario, usuario, direccion_ip, fecha_acceso FROM wp_historial_logins ORDER BY id_log DESC LIMIT 30'
+        'SELECT id_log, id_usuario, usuario, operacion, direccion_ip, fecha_acceso FROM wp_historial_logins WHERE LOWER(usuario) = LOWER(?) ORDER BY id_log DESC LIMIT 60',
+        [actorUsuario]
       )
       return res.status(200).json({ usuarios, logins, origen: 'mysql' })
     }
@@ -32,7 +51,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const id = Number(req.body?.id_usuario)
       const targetUser = String(req.body?.targetUsuario || '').trim()
 
-      // Role change: ONLY admin
       if (action === 'changeRole') {
         if (actorRol !== 'admin') {
           return res.status(403).json({
@@ -47,7 +65,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         return res.status(200).json({ ok: true, rol: nuevoRol })
       }
 
-      // Self-deactivation or admin management
       const [rows] = await pool.query<any[]>(
         'SELECT id_usuario, usuario, estado FROM wp_control_usuarios WHERE id_usuario = ? OR usuario = ? LIMIT 1',
         [id || 0, targetUser]
@@ -59,7 +76,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
       if (actorRol !== 'admin' && !isSelf) {
         return res.status(403).json({
-          error: 'Cada usuario únicamente puede darse de baja a sí mismo.',
+          error: 'Cada usuario únicamente puede inactivar su propia cuenta.',
         })
       }
 
@@ -81,7 +98,20 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         [nuevoEstado, nuevoEstado === 'baja' ? new Date() : null, target.id_usuario]
       )
 
-      return res.status(200).json({ ok: true, estado: nuevoEstado, origen: 'mysql' })
+      const opDesc =
+        nuevoEstado === 'baja'
+          ? isSelf
+            ? 'Baja solicitada por el usuario'
+            : 'Baja forzada por Administrador'
+          : 'Reactivación por Administrador'
+
+      await pool.query(
+        `INSERT INTO wp_historial_logins (id_usuario, usuario, operacion, direccion_ip, fecha_acceso)
+         VALUES (?, ?, ?, ?, NOW())`,
+        [target.id_usuario, target.usuario, opDesc, ip]
+      )
+
+      return res.status(200).json({ ok: true, estado: nuevoEstado, ip, operacion: opDesc, origen: 'mysql' })
     }
 
     if (req.method === 'DELETE') {
@@ -103,7 +133,18 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     try {
       if (req.method === 'GET') {
         const cloudData = await fetchCloudAdminData()
-        return res.status(200).json({ ...cloudData, origen: 'sanity' })
+        if (actorRol === 'admin') {
+          return res.status(200).json({ ...cloudData, origen: 'sanity' })
+        }
+        if (!actorUsuario) {
+          return res.status(200).json({ usuarios: [], logins: [], origen: 'sanity' })
+        }
+        const lowerActor = actorUsuario.toLowerCase()
+        return res.status(200).json({
+          usuarios: cloudData.usuarios.filter((u) => u.usuario.toLowerCase() === lowerActor),
+          logins: cloudData.logins.filter((l) => l.usuario.toLowerCase() === lowerActor),
+          origen: 'sanity',
+        })
       }
 
       if (req.method === 'PATCH') {
@@ -127,7 +168,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
         if (actorRol !== 'admin' && !isSelf) {
           return res.status(403).json({
-            error: 'Cada usuario únicamente puede darse de baja a sí mismo.',
+            error: 'Cada usuario únicamente puede inactivar su propia cuenta.',
           })
         }
 
@@ -139,7 +180,19 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             : 'baja'
 
         await setCloudUserEstado(rawId || targetUsuario, nuevoEstado)
-        return res.status(200).json({ ok: true, estado: nuevoEstado, origen: 'sanity' })
+
+        const opDesc =
+          nuevoEstado === 'baja'
+            ? isSelf
+              ? 'Baja solicitada por el usuario'
+              : 'Baja forzada por Administrador'
+            : 'Reactivación por Administrador'
+
+        if (targetUsuario) {
+          await logCloudAccess(targetUsuario, ip, opDesc)
+        }
+
+        return res.status(200).json({ ok: true, estado: nuevoEstado, ip, operacion: opDesc, origen: 'sanity' })
       }
 
       if (req.method === 'DELETE') {

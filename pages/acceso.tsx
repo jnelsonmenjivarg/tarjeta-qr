@@ -25,6 +25,7 @@ export default function AccesoPage() {
   const [usuario, setUsuario] = useState('')
   const [correo, setCorreo] = useState('')
   const [password, setPassword] = useState('')
+  const [selectedRol, setSelectedRol] = useState<RolUsuario>('usuario')
 
   // Activation flow states
   const [actEmail, setActEmail] = useState('')
@@ -121,7 +122,12 @@ export default function AccesoPage() {
         const res = await fetch('/api/auth/register', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ usuario: cleanUser, correo: cleanEmail, password }),
+          body: JSON.stringify({
+            usuario: cleanUser,
+            correo: cleanEmail,
+            password,
+            rol: selectedRol,
+          }),
         })
         const data = await res.json()
         if (!res.ok) {
@@ -135,11 +141,7 @@ export default function AccesoPage() {
         }
 
         const assignedRole: RolUsuario =
-          localUsers.length === 0 || cleanUser.toLowerCase() === 'admin'
-            ? 'admin'
-            : data.registered?.rol === 'admin'
-            ? 'admin'
-            : 'usuario'
+          selectedRol === 'admin' || data.registered?.rol === 'admin' ? 'admin' : 'usuario'
 
         const regUser = data.registered || {
           id_usuario: `u-${Date.now().toString(36)}`,
@@ -159,6 +161,7 @@ export default function AccesoPage() {
           fecha_alta: new Date().toISOString(),
           fecha_baja: null,
         })
+        saveLocalLoginRecord(regUser.usuario, data.ip || 'Web-Client', 'Registro de cuenta')
 
         setPassword('')
         setCorreo('')
@@ -166,8 +169,8 @@ export default function AccesoPage() {
         setLoading(false)
         setInfoMsg(
           lang === 'en'
-            ? `Account "${cleanUser}" (${assignedRole.toUpperCase()}) registered! Enter your password below to sign in.`
-            : `¡Usuario "${cleanUser}" (Rol: ${assignedRole.toUpperCase()}) registrado! Ingresa tu contraseña abajo para iniciar sesión.`
+            ? `Account "${cleanUser}" (${assignedRole === 'admin' ? 'Administrator' : 'User'}) registered! Enter your password below to sign in.`
+            : `¡Usuario "${cleanUser}" (Rol: ${assignedRole === 'admin' ? 'Administrador' : 'Usuario'}) registrado! Ingresa tu contraseña abajo para iniciar sesión.`
         )
         return
       }
@@ -211,7 +214,7 @@ export default function AccesoPage() {
           fecha_alta: localMatchPre?.fecha_alta || new Date().toISOString(),
           fecha_baja: null,
         })
-        saveLocalLoginRecord(data.user.usuario, data.ip || '127.0.0.1')
+        saveLocalLoginRecord(data.user.usuario, data.ip || '127.0.0.1', 'Inicio de sesión')
         const saved = saveActiveSession({ ...data.user, rol: finalRole }, data.ip)
         setActiveUser(saved)
         setPassword('')
@@ -219,10 +222,9 @@ export default function AccesoPage() {
         return
       }
 
-      // Serverless cold-start fallback
       if (localMatchPre && localMatchPre.passwordPlain === password) {
         const fallbackIp = 'Web-Client'
-        saveLocalLoginRecord(localMatchPre.usuario, fallbackIp)
+        saveLocalLoginRecord(localMatchPre.usuario, fallbackIp, 'Inicio de sesión')
         const saved = saveActiveSession(
           {
             id_usuario: localMatchPre.id_usuario,
@@ -307,12 +309,15 @@ export default function AccesoPage() {
     setLoading(true)
 
     const cleanMail = actEmail.trim().toLowerCase()
+    const localDeactivated = getLocalUsersDb().find((u) => u.correo.toLowerCase() === cleanMail)
+
     try {
       const res = await fetch('/api/auth/activate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           correo: cleanMail,
+          usuario: localDeactivated?.usuario || '',
           codigo: actCode.trim(),
           activationToken: actToken,
           newPassword: actNewPassword,
@@ -328,6 +333,9 @@ export default function AccesoPage() {
 
       updateLocalUserStatus(cleanMail, 'activo', actNewPassword.length >= 6 ? actNewPassword : undefined)
       const restored = getLocalUsersDb().find((u) => u.correo.toLowerCase() === cleanMail)
+      const restoredName = restored?.usuario || data.usuario || cleanMail
+      saveLocalLoginRecord(restoredName, data.ip || 'Web-Client', 'Reactivación con código')
+
       if (restored?.usuario) setUsuario(restored.usuario)
 
       setCodeSent(false)
@@ -345,43 +353,6 @@ export default function AccesoPage() {
       setLoading(false)
       setErrorMsg(lang === 'en' ? 'Error reactivating account.' : 'Error al reactivar la cuenta.')
     }
-  }
-
-  const handleSelfDeactivate = async () => {
-    if (!activeUser) return
-    const confirmMsg =
-      lang === 'en'
-        ? 'Are you sure you want to deactivate your account? To return later, you will need to activate it with a code sent to your registered email.'
-        : '¿Seguro que deseas darte de baja? Si deseas volver después, deberás reactivar tu cuenta mediante un código enviado a tu correo registrado.'
-    if (!window.confirm(confirmMsg)) return
-
-    updateLocalUserStatus(activeUser.correo, 'baja')
-    updateLocalUserStatus(activeUser.usuario, 'baja')
-    try {
-      await fetch('/api/admin/usuarios', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id_usuario: activeUser.id_usuario,
-          targetUsuario: activeUser.usuario,
-          actorUsuario: activeUser.usuario,
-          actorRol: activeUser.rol,
-          forceEstado: 'baja',
-        }),
-      })
-    } catch {
-      // ignore
-    }
-
-    const prevEmail = activeUser.correo
-    clearActiveSession()
-    setActiveUser(null)
-    switchToActivationWithEmail(
-      prevEmail,
-      lang === 'en'
-        ? `Your account (${prevEmail}) has been deactivated. Whenever you wish to return, request an activation code below.`
-        : `Tu cuenta (${prevEmail}) ha sido dada de baja. Cuando desees volver, solicita un código de activación aquí.`
-    )
   }
 
   const handleLogout = () => {
@@ -437,17 +408,9 @@ export default function AccesoPage() {
               <Link href="/tarjetas" className="btn btn-primary">
                 🪪 {lang === 'en' ? 'My Cards' : 'Mis Tarjetas'}
               </Link>
-              <Link href="/crear-tarjeta" className="btn btn-secondary">
-                ✨ {t.nav.create}
+              <Link href="/admin" className="btn btn-secondary">
+                ⚙️ {t.nav.admin}
               </Link>
-              <button
-                type="button"
-                onClick={handleSelfDeactivate}
-                className="btn btn-secondary"
-                style={{ borderColor: '#fca5a5', color: '#b91c1c' }}
-              >
-                ⚠️ {lang === 'en' ? 'Deactivate My Account' : 'Darme de baja'}
-              </button>
               <button
                 type="button"
                 onClick={handleLogout}
@@ -537,7 +500,6 @@ export default function AccesoPage() {
             )}
 
             {mode === 'activate' ? (
-              /* ── FORMULARIO DE REACTIVACIÓN POR CÓDIGO AL CORREO REGISTRADO ── */
               !codeSent ? (
                 <form onSubmit={handleSendActivationCode} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
                   <p style={{ margin: 0, fontSize: '13.5px', color: '#475569' }}>
@@ -631,17 +593,8 @@ export default function AccesoPage() {
                 </form>
               )
             ) : (
-              /* ── FORMULARIO DE LOGIN / REGISTRO NUEVO ── */
+              /* ── FORMULARIO DE LOGIN / REGISTRO CON SELECTOR EXPLÍCITO DE ROL ── */
               <form onSubmit={handleSubmit} autoComplete="off" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                {mode === 'register' && getLocalUsersDb().length === 0 && (
-                  <div style={{ padding: '8px 12px', backgroundColor: '#fef3c7', color: '#92400e', borderRadius: '8px', fontSize: '12.5px' }}>
-                    👑{' '}
-                    {lang === 'en'
-                      ? 'Note: Since the users table is empty, the first registered user automatically receives the Administrator role.'
-                      : 'Nota: Al estar limpia la tabla de usuarios, el primer usuario registrado recibirá automáticamente el rol de Administrador.'}
-                  </div>
-                )}
-
                 <div>
                   <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '4px' }}>
                     {t.auth.username}
@@ -656,19 +609,43 @@ export default function AccesoPage() {
                 </div>
 
                 {mode === 'register' && (
-                  <div>
-                    <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '4px' }}>
-                      {t.auth.email}
-                    </label>
-                    <input
-                      type="email"
-                      className="input-field"
-                      required
-                      autoComplete="off"
-                      value={correo}
-                      onChange={(e) => setCorreo(e.target.value)}
-                    />
-                  </div>
+                  <>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '4px' }}>
+                        {t.auth.email}
+                      </label>
+                      <input
+                        type="email"
+                        className="input-field"
+                        required
+                        autoComplete="off"
+                        value={correo}
+                        onChange={(e) => setCorreo(e.target.value)}
+                      />
+                    </div>
+
+                    <div>
+                      <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '4px' }}>
+                        {lang === 'en' ? 'Account Role' : 'Rol del usuario'}
+                      </label>
+                      <select
+                        className="input-field"
+                        value={selectedRol}
+                        onChange={(e) => setSelectedRol(e.target.value as RolUsuario)}
+                      >
+                        <option value="usuario">
+                          {lang === 'en'
+                            ? 'Standard User (Sees only own account & history)'
+                            : 'Usuario Estándar (Solo ve su cuenta y su historial)'}
+                        </option>
+                        <option value="admin">
+                          {lang === 'en'
+                            ? 'Administrator (Sees all users, forces deactivation & clears table)'
+                            : 'Administrador (Ve todos los usuarios, fuerza bajas y limpia tabla)'}
+                        </option>
+                      </select>
+                    </div>
+                  </>
                 )}
 
                 <div>

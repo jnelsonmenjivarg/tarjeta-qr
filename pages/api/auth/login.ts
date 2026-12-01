@@ -45,8 +45,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     await pool.query(
-      `INSERT INTO wp_historial_logins (id_usuario, usuario, direccion_ip, fecha_acceso)
-       VALUES (?, ?, ?, NOW())`,
+      `INSERT INTO wp_historial_logins (id_usuario, usuario, operacion, direccion_ip, fecha_acceso)
+       VALUES (?, ?, 'Inicio de sesión', ?, NOW())`,
       [user.id_usuario, user.usuario, ip]
     )
 
@@ -81,7 +81,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         return res.status(401).json({ error: 'Contraseña incorrecta.' })
       }
 
-      await logCloudAccess(cloudUser.usuario, ip)
+      await logCloudAccess(cloudUser.usuario, ip, 'Inicio de sesión')
 
       return res.status(200).json({
         ok: true,

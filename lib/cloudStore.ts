@@ -20,6 +20,7 @@ export interface CloudLogin {
   _id: string
   id_log: string | number
   usuario: string
+  operacion: string
   direccion_ip: string
   fecha_acceso: string
 }
@@ -96,9 +97,10 @@ export async function fetchCloudAdminData(): Promise<{
       }`
     )
     const rawLogins = await client.fetch(
-      `*[_type == "historialLogin"] | order(fecha_acceso desc)[0...30] {
+      `*[_type == "historialLogin"] | order(fecha_acceso desc)[0...60] {
         _id,
         usuario,
+        operacion,
         direccion_ip,
         fecha_acceso
       }`
@@ -140,12 +142,13 @@ export async function fetchCloudAdminData(): Promise<{
           _id: l._id,
           id_log: rawLogins.length - idx,
           usuario: l.usuario,
+          operacion: l.operacion || 'Inicio de sesión',
           direccion_ip: l.direccion_ip || '0.0.0.0',
           fecha_acceso: l.fecha_acceso || new Date().toISOString(),
         }))
       : []
 
-    const combinedLogins = [...memLogs, ...baseLogins].slice(0, 30)
+    const combinedLogins = [...memLogs, ...baseLogins].slice(0, 60)
 
     return { usuarios: combinedUsers, logins: combinedLogins }
   } catch {
@@ -245,7 +248,9 @@ export async function updateCloudUserRol(
 export async function registerCloudUser(
   usuario: string,
   correo: string,
-  passwordHash: string
+  passwordHash: string,
+  requestedRol?: RolUsuario,
+  ip: string = '127.0.0.1'
 ) {
   const lowerU = usuario.toLowerCase()
   const lowerC = correo.toLowerCase()
@@ -279,9 +284,10 @@ export async function registerCloudUser(
     // ignore
   }
 
-  // First registered user (or explicit 'admin') automatically receives Administrator role
   const rol: RolUsuario =
-    totalExistingCount === 0 || lowerU === 'admin' ? 'admin' : 'usuario'
+    requestedRol === 'admin' || totalExistingCount === 0 || lowerU === 'admin'
+      ? 'admin'
+      : 'usuario'
 
   const now = new Date().toISOString()
   const writeClient = getWriteClient()
@@ -297,6 +303,8 @@ export async function registerCloudUser(
       fecha_alta: now,
       fecha_baja: null,
     })
+
+    await logCloudAccess(usuario, ip, 'Registro de cuenta')
 
     return {
       user: {
@@ -321,6 +329,8 @@ export async function registerCloudUser(
     fecha_alta: now,
     fecha_baja: null,
   })
+
+  await logCloudAccess(usuario, ip, 'Registro de cuenta')
 
   return {
     user: {
@@ -369,13 +379,18 @@ export async function findCloudUserForLogin(usuarioOrCorreo: string) {
   }
 }
 
-export async function logCloudAccess(usuario: string, ip: string) {
+export async function logCloudAccess(
+  usuario: string,
+  ip: string,
+  operacion: string = 'Inicio de sesión'
+) {
   const now = new Date().toISOString()
   const writeClient = getWriteClient()
   if (writeClient) {
     await writeClient.create({
       _type: 'historialLogin',
       usuario,
+      operacion,
       direccion_ip: ip,
       fecha_acceso: now,
     })
@@ -387,6 +402,7 @@ export async function logCloudAccess(usuario: string, ip: string) {
     _id: `log-${Date.now().toString(36)}`,
     id_log: `L-${memLogs.length + 1}`,
     usuario,
+    operacion,
     direccion_ip: ip,
     fecha_acceso: now,
   })

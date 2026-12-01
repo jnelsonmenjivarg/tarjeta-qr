@@ -34,6 +34,7 @@ export interface StoredLocalUser {
 export interface StoredLocalLogin {
   id_log: number | string
   usuario: string
+  operacion?: string
   direccion_ip: string
   fecha_acceso: string
 }
@@ -194,17 +195,22 @@ export function getLocalLoginsDb(): StoredLocalLogin[] {
   }
 }
 
-export function saveLocalLoginRecord(usuario: string, ip: string): void {
+export function saveLocalLoginRecord(
+  usuario: string,
+  ip: string,
+  operacion: string = 'Inicio de sesión'
+): void {
   if (typeof window === 'undefined') return
   try {
     const list = getLocalLoginsDb()
     list.unshift({
       id_log: list.length + 1,
       usuario,
+      operacion,
       direccion_ip: ip || '127.0.0.1',
       fecha_acceso: new Date().toISOString(),
     })
-    localStorage.setItem(LOCAL_LOGINS_DB_KEY, JSON.stringify(list.slice(0, 50)))
+    localStorage.setItem(LOCAL_LOGINS_DB_KEY, JSON.stringify(list.slice(0, 80)))
   } catch {
     // ignore
   }

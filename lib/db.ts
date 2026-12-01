@@ -65,11 +65,18 @@ export async function ensureAppTables(): Promise<void> {
       id_log INT AUTO_INCREMENT PRIMARY KEY,
       id_usuario INT NOT NULL,
       usuario VARCHAR(50) NOT NULL,
+      operacion VARCHAR(60) DEFAULT 'Inicio de sesión',
       direccion_ip VARCHAR(45) NOT NULL,
       fecha_acceso DATETIME DEFAULT CURRENT_TIMESTAMP,
       FOREIGN KEY (id_usuario) REFERENCES wp_control_usuarios(id_usuario)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
   `)
+
+  try {
+    await pool.query(`ALTER TABLE wp_historial_logins ADD COLUMN operacion VARCHAR(60) DEFAULT 'Inicio de sesión'`)
+  } catch {
+    // already exists
+  }
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS wp_tarjetas_locales (
