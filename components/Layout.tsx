@@ -83,38 +83,83 @@ export default function Layout({ title, description, children }: LayoutProps) {
           className="container"
           style={{
             display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            minHeight: '68px',
-            gap: '16px',
-            flexWrap: 'wrap',
-            paddingTop: '8px',
-            paddingBottom: '8px',
+            flexDirection: 'column',
+            gap: '8px',
+            paddingTop: '10px',
+            paddingBottom: '10px',
           }}
         >
-          <Link href="/" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div
-              style={{
-                width: '36px',
-                height: '36px',
-                borderRadius: '10px',
-                background: 'linear-gradient(135deg, #0052D4, #0284c7)',
-                color: '#fff',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontWeight: 800,
-                fontSize: '15px',
-              }}
-            >
-              QR
-            </div>
-            <div>
-              <div style={{ fontWeight: 800, fontSize: '17px', color: '#0f172a', lineHeight: 1.1 }}>ConectaQR</div>
-              <div style={{ fontSize: '11px', color: '#64748b' }}>{t.brandTagline}</div>
-            </div>
-          </Link>
+          {/* Línea superior: ConectaQR a la izquierda y Usuario conectado alineado de derecha a izquierda */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '12px',
+              flexWrap: 'wrap',
+            }}
+          >
+            <Link href="/" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <div
+                style={{
+                  width: '36px',
+                  height: '36px',
+                  borderRadius: '10px',
+                  background: 'linear-gradient(135deg, #0052D4, #0284c7)',
+                  color: '#fff',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontWeight: 800,
+                  fontSize: '15px',
+                }}
+              >
+                QR
+              </div>
+              <div>
+                <div style={{ fontWeight: 800, fontSize: '17px', color: '#0f172a', lineHeight: 1.1 }}>ConectaQR</div>
+                <div style={{ fontSize: '11px', color: '#64748b' }}>{t.brandTagline}</div>
+              </div>
+            </Link>
 
+            {loggedUser && (
+              <Link
+                href="/acceso"
+                style={{
+                  marginLeft: 'auto',
+                  textDecoration: 'none',
+                  backgroundColor: '#e0f2fe',
+                  color: '#0369a1',
+                  border: '1px solid #bae6fd',
+                  padding: '5px 12px',
+                  borderRadius: '8px',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  textAlign: 'right',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                }}
+              >
+                <span>
+                  👤 {lang === 'en' ? 'User' : 'Usuario'}: {loggedUser}
+                </span>
+                <span
+                  style={{
+                    fontSize: '10px',
+                    padding: '1px 6px',
+                    borderRadius: '999px',
+                    backgroundColor: loggedRole === 'admin' ? '#fef3c7' : '#ffffff',
+                    color: loggedRole === 'admin' ? '#92400e' : '#0369a1',
+                  }}
+                >
+                  {loggedRole === 'admin' ? 'ADMIN' : lang === 'en' ? 'USER' : 'USUARIO'}
+                </span>
+              </Link>
+            )}
+          </div>
+
+          {/* Línea de menú principal intacta y estable */}
           <nav style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
             {navLinks.map((item, idx) => {
               const active =
@@ -132,117 +177,87 @@ export default function Layout({ title, description, children }: LayoutProps) {
               )
             })}
 
-            {loggedUser ? (
-              <button
-                type="button"
-                onClick={handleGlobalLogout}
-                style={{
-                  border: '1px solid #fecaca',
-                  backgroundColor: '#fef2f2',
-                  color: '#b91c1c',
-                  padding: '6px 11px',
-                  borderRadius: '8px',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-                title={t.auth.logout}
-              >
-                ⎋ {t.auth.logout}
-              </button>
-            ) : (
-              <Link
-                href="/acceso"
-                style={{
-                  textDecoration: 'none',
-                  border: '1px solid #bbf7d0',
-                  backgroundColor: '#f0fdf4',
-                  color: '#15803d',
-                  padding: '6px 11px',
-                  borderRadius: '8px',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                }}
-                title={t.auth.loginTab}
-              >
-                🔐 {t.auth.loginTab}
-              </Link>
-            )}
-
-            {/* Selector de idioma ES / EN */}
-            <div
-              role="group"
-              aria-label="Language switcher"
-              style={{
-                display: 'inline-flex',
-                border: '1px solid #cbd5e1',
-                borderRadius: '8px',
-                overflow: 'hidden',
-                marginLeft: '6px',
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => setLang('es')}
-                style={{
-                  border: 'none',
-                  padding: '6px 10px',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  backgroundColor: lang === 'es' ? '#0f172a' : '#ffffff',
-                  color: lang === 'es' ? '#ffffff' : '#475569',
-                }}
-              >
-                ES
-              </button>
-              <button
-                type="button"
-                onClick={() => setLang('en')}
-                style={{
-                  border: 'none',
-                  padding: '6px 10px',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  backgroundColor: lang === 'en' ? '#0f172a' : '#ffffff',
-                  color: lang === 'en' ? '#ffffff' : '#475569',
-                }}
-              >
-                EN
-              </button>
-            </div>
-
-            {loggedUser && (
-              <Link
-                href="/acceso"
-                style={{
-                  textDecoration: 'none',
-                  backgroundColor: '#e0f2fe',
-                  color: '#0369a1',
-                  border: '1px solid #bae6fd',
-                  padding: '6px 12px',
-                  borderRadius: '8px',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  marginLeft: '4px',
-                }}
-              >
-                👤 {lang === 'en' ? 'User' : 'Usuario'}: {loggedUser}{' '}
-                <span
+            <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '8px' }}>
+              {loggedUser ? (
+                <button
+                  type="button"
+                  onClick={handleGlobalLogout}
                   style={{
-                    fontSize: '10px',
-                    padding: '1px 6px',
-                    borderRadius: '999px',
-                    backgroundColor: loggedRole === 'admin' ? '#fef3c7' : '#ffffff',
-                    color: loggedRole === 'admin' ? '#92400e' : '#0369a1',
-                    marginLeft: '4px',
+                    border: '1px solid #fecaca',
+                    backgroundColor: '#fef2f2',
+                    color: '#b91c1c',
+                    padding: '6px 11px',
+                    borderRadius: '8px',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                  title={t.auth.logout}
+                >
+                  ⎋ {t.auth.logout}
+                </button>
+              ) : (
+                <Link
+                  href="/acceso"
+                  style={{
+                    textDecoration: 'none',
+                    border: '1px solid #bbf7d0',
+                    backgroundColor: '#f0fdf4',
+                    color: '#15803d',
+                    padding: '6px 11px',
+                    borderRadius: '8px',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                  }}
+                  title={t.auth.loginTab}
+                >
+                  🔐 {t.auth.loginTab}
+                </Link>
+              )}
+
+              {/* Selector de idioma ES / EN */}
+              <div
+                role="group"
+                aria-label="Language switcher"
+                style={{
+                  display: 'inline-flex',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '8px',
+                  overflow: 'hidden',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setLang('es')}
+                  style={{
+                    border: 'none',
+                    padding: '6px 10px',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    backgroundColor: lang === 'es' ? '#0f172a' : '#ffffff',
+                    color: lang === 'es' ? '#ffffff' : '#475569',
                   }}
                 >
-                  {loggedRole === 'admin' ? 'ADMIN' : lang === 'en' ? 'USER' : 'USUARIO'}
-                </span>
-              </Link>
-            )}
+                  ES
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLang('en')}
+                  style={{
+                    border: 'none',
+                    padding: '6px 10px',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    backgroundColor: lang === 'en' ? '#0f172a' : '#ffffff',
+                    color: lang === 'en' ? '#ffffff' : '#475569',
+                  }}
+                >
+                  EN
+                </button>
+              </div>
+            </div>
           </nav>
         </div>
         {menuOpen && <div />}
