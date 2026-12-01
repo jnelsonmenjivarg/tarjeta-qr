@@ -21,37 +21,41 @@ export default function TarjetasDirectoryPage() {
   const [query, setQuery] = useState('')
 
   useEffect(() => {
-    let parsedUser: SessionUser | null = null
-    try {
-      const saved = localStorage.getItem('conectaqr_user')
-      if (saved) parsedUser = JSON.parse(saved)
-    } catch {
-      // ignore
-    }
-    setSessionUser(parsedUser)
-    setAuthChecked(true)
+    const loadForCurrentUser = () => {
+      let parsedUser: SessionUser | null = null
+      try {
+        const saved = localStorage.getItem('conectaqr_user')
+        if (saved) parsedUser = JSON.parse(saved)
+      } catch {
+        // ignore
+      }
+      setSessionUser(parsedUser)
+      setAuthChecked(true)
 
-    if (!parsedUser) {
-      setLoading(false)
-      return
-    }
-
-    const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), 10000)
-
-    const params = new URLSearchParams({
-      usuario: parsedUser.usuario || '',
-      correo: parsedUser.correo || '',
-    })
-
-    fetch(`/api/tarjetas?${params.toString()}`, { signal: controller.signal })
-      .then((r) => r.json())
-      .then((d) => {
-        setCards(Array.isArray(d.cards) ? d.cards : [])
+      if (!parsedUser) {
+        setCards([])
         setLoading(false)
+        return
+      }
+
+      setLoading(true)
+      const params = new URLSearchParams({
+        usuario: parsedUser.usuario || '',
+        correo: parsedUser.correo || '',
       })
-      .catch(() => setLoading(false))
-      .finally(() => clearTimeout(timeout))
+
+      fetch(`/api/tarjetas?${params.toString()}`)
+        .then((r) => r.json())
+        .then((d) => {
+          setCards(Array.isArray(d.cards) ? d.cards : [])
+          setLoading(false)
+        })
+        .catch(() => setLoading(false))
+    }
+
+    loadForCurrentUser()
+    window.addEventListener('conectaqr-auth-change', loadForCurrentUser)
+    return () => window.removeEventListener('conectaqr-auth-change', loadForCurrentUser)
   }, [])
 
   const filtered = cards.filter((c) => {

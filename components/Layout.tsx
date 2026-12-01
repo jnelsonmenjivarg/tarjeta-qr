@@ -17,7 +17,7 @@ export default function Layout({ title, description, children }: LayoutProps) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [loggedUser, setLoggedUser] = useState<string | null>(null)
 
-  React.useEffect(() => {
+  const syncUser = () => {
     try {
       const raw = localStorage.getItem('conectaqr_user')
       if (raw) {
@@ -29,7 +29,24 @@ export default function Layout({ title, description, children }: LayoutProps) {
     } catch {
       setLoggedUser(null)
     }
+  }
+
+  React.useEffect(() => {
+    syncUser()
+    window.addEventListener('conectaqr-auth-change', syncUser)
+    return () => window.removeEventListener('conectaqr-auth-change', syncUser)
   }, [router.asPath])
+
+  const handleGlobalLogout = () => {
+    try {
+      localStorage.removeItem('conectaqr_user')
+      window.dispatchEvent(new Event('conectaqr-auth-change'))
+    } catch {
+      // ignore
+    }
+    setLoggedUser(null)
+    router.push('/acceso')
+  }
 
   const navLinks = [
     { href: '/', label: t.nav.home },
@@ -124,6 +141,26 @@ export default function Layout({ title, description, children }: LayoutProps) {
                 </Link>
               )
             })}
+
+            {loggedUser && (
+              <button
+                type="button"
+                onClick={handleGlobalLogout}
+                style={{
+                  border: '1px solid #fecaca',
+                  backgroundColor: '#fef2f2',
+                  color: '#b91c1c',
+                  padding: '6px 11px',
+                  borderRadius: '8px',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+                title={t.auth.logout}
+              >
+                ⎋ {t.auth.logout}
+              </button>
+            )}
 
             {/* Selector de idioma ES / EN */}
             <div
