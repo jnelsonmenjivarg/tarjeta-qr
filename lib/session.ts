@@ -1,16 +1,20 @@
 // lib/session.ts
 import { PerfilData } from './types'
 
-export const SESSION_STORAGE_KEY = 'conectaqr_session_v2'
-export const LEGACY_STORAGE_KEY = 'conectaqr_user'
+export type RolUsuario = 'admin' | 'usuario'
+
+export const SESSION_STORAGE_KEY = 'conectaqr_session_v3'
+export const LEGACY_STORAGE_KEYS = ['conectaqr_user', 'conectaqr_session_v2']
 const USER_CARDS_PREFIX = 'conectaqr_cards_'
-const LOCAL_USERS_DB_KEY = 'conectaqr_users_db_v1'
-const LOCAL_LOGINS_DB_KEY = 'conectaqr_logins_db_v1'
+const LOCAL_USERS_DB_KEY = 'conectaqr_users_db_v2'
+const LOCAL_LOGINS_DB_KEY = 'conectaqr_logins_db_v2'
+const LEGACY_DB_KEYS = ['conectaqr_users_db_v1', 'conectaqr_logins_db_v1']
 
 export interface ActiveSessionUser {
   id_usuario: number | string
   usuario: string
   correo: string
+  rol: RolUsuario
   estado: string
   ip?: string
   authenticatedAt: number
@@ -21,6 +25,7 @@ export interface StoredLocalUser {
   usuario: string
   correo: string
   passwordPlain?: string
+  rol: RolUsuario
   estado: 'activo' | 'baja'
   fecha_alta: string
   fecha_baja: string | null
@@ -33,19 +38,33 @@ export interface StoredLocalLogin {
   fecha_acceso: string
 }
 
+function purgeLegacyKeys() {
+  if (typeof window === 'undefined') return
+  try {
+    for (const k of LEGACY_STORAGE_KEYS) {
+      localStorage.removeItem(k)
+      sessionStorage.removeItem(k)
+    }
+    for (const k of LEGACY_DB_KEYS) {
+      localStorage.removeItem(k)
+    }
+  } catch {
+    // ignore
+  }
+}
+
 export function getActiveSession(): ActiveSessionUser | null {
   if (typeof window === 'undefined') return null
+  purgeLegacyKeys()
   try {
-    if (sessionStorage.getItem(LEGACY_STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY)) {
-      localStorage.removeItem(LEGACY_STORAGE_KEY)
-      sessionStorage.removeItem(LEGACY_STORAGE_KEY)
-    }
-
     const raw = sessionStorage.getItem(SESSION_STORAGE_KEY)
     if (!raw) return null
     const parsed = JSON.parse(raw)
     if (!parsed?.usuario || !parsed?.authenticatedAt) return null
-    return parsed
+    return {
+      ...parsed,
+      rol: parsed.rol === 'admin' ? 'admin' : 'usuario',
+    }
   } catch {
     return null
   }
@@ -56,18 +75,20 @@ export function saveActiveSession(
     id_usuario: number | string
     usuario: string
     correo: string
+    rol?: RolUsuario
     estado: string
   },
   ip?: string
 ): ActiveSessionUser {
+  purgeLegacyKeys()
   const sessionObj: ActiveSessionUser = {
     ...user,
+    rol: user.rol === 'admin' ? 'admin' : 'usuario',
     ip,
     authenticatedAt: Date.now(),
   }
   if (typeof window !== 'undefined') {
     try {
-      localStorage.removeItem(LEGACY_STORAGE_KEY)
       sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(sessionObj))
       window.dispatchEvent(new Event('conectaqr-auth-change'))
     } catch {
@@ -78,9 +99,9 @@ export function saveActiveSession(
 }
 
 export function clearActiveSession(): void {
+  purgeLegacyKeys()
   if (typeof window !== 'undefined') {
     try {
-      localStorage.removeItem(LEGACY_STORAGE_KEY)
       sessionStorage.removeItem(SESSION_STORAGE_KEY)
       window.dispatchEvent(new Event('conectaqr-auth-change'))
     } catch {
@@ -92,6 +113,7 @@ export function clearActiveSession(): void {
 // ─── Persistencia local de respaldo para Usuarios e IPs en Vercel Serverless ───
 export function getLocalUsersDb(): StoredLocalUser[] {
   if (typeof window === 'undefined') return []
+  purgeLegacyKeys()
   try {
     const raw = localStorage.getItem(LOCAL_USERS_DB_KEY)
     return raw ? JSON.parse(raw) : []
@@ -116,34 +138,54 @@ export function saveLocalUserRecord(user: StoredLocalUser): void {
   }
 }
 
-export function toggleLocalUserRecordEstado(idOrUsuario: string | number): 'activo' | 'baja' | null {
-  if (typeof window === 'undefined') return null
+export function updateLocalUserStatus(
+  idOrEmailOrUser: string | number,
+  nuevoEstado: 'activo' | 'baja',
+  newPasswordPlain?: string
+): void {
+  if (typeof window === 'undefined') return
   try {
-    const list = getLocalUsersDb()
-    let updated: 'activo' | 'baja' | null = null
-    const next = list.map((u) => {
-      if (String(u.id_usuario) === String(idOrUsuario) || u.usuario === String(idOrUsuario)) {
-        const nuevo: 'activo' | 'baja' = u.estado === 'activo' ? 'baja' : 'activo'
-        updated = nuevo
+    const q = String(idOrEmailOrUser).toLowerCase()
+    const list = getLocalUsersDb().map((u) => {
+      if (
+        String(u.id_usuario).toLowerCase() === q ||
+        u.usuario.toLowerCase() === q ||
+        u.correo.toLowerCase() === q
+      ) {
         return {
           ...u,
-          estado: nuevo,
-          fecha_baja: nuevo === 'baja' ? new Date().toISOString() : null,
+          estado: nuevoEstado,
+          fecha_baja: nuevoEstado === 'baja' ? new Date().toISOString() : null,
+          ...(newPasswordPlain ? { passwordPlain: newPasswordPlain } : {}),
         }
       }
       return u
     })
-    if (updated) {
-      localStorage.setItem(LOCAL_USERS_DB_KEY, JSON.stringify(next))
-    }
-    return updated
+    localStorage.setItem(LOCAL_USERS_DB_KEY, JSON.stringify(list))
   } catch {
-    return null
+    // ignore
+  }
+}
+
+export function updateLocalUserRole(idOrUser: string | number, nuevoRol: RolUsuario): void {
+  if (typeof window === 'undefined') return
+  try {
+    const q = String(idOrUser).toLowerCase()
+    const list = getLocalUsersDb().map((u) => {
+      if (String(u.id_usuario).toLowerCase() === q || u.usuario.toLowerCase() === q) {
+        return { ...u, rol: nuevoRol }
+      }
+      return u
+    })
+    localStorage.setItem(LOCAL_USERS_DB_KEY, JSON.stringify(list))
+  } catch {
+    // ignore
   }
 }
 
 export function getLocalLoginsDb(): StoredLocalLogin[] {
   if (typeof window === 'undefined') return []
+  purgeLegacyKeys()
   try {
     const raw = localStorage.getItem(LOCAL_LOGINS_DB_KEY)
     return raw ? JSON.parse(raw) : []

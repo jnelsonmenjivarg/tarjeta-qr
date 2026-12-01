@@ -2,7 +2,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { ensureAppTables, getPool } from '../../../lib/db'
 import { hashPassword } from '../../../lib/auth'
-import { registerCloudUser } from '../../../lib/cloudStore'
+import { registerCloudUser, RolUsuario } from '../../../lib/cloudStore'
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
@@ -24,27 +24,52 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const pool = getPool()
 
     const [existing] = await pool.query<any[]>(
-      'SELECT id_usuario FROM wp_control_usuarios WHERE usuario = ? OR correo = ? LIMIT 1',
+      'SELECT id_usuario, usuario, correo, estado FROM wp_control_usuarios WHERE usuario = ? OR correo = ? LIMIT 1',
       [usuario, correo]
     )
     if (existing.length > 0) {
+      const found = existing[0]
+      if (found.estado === 'baja') {
+        return res.status(403).json({
+          requiresActivation: true,
+          correo: found.correo,
+          usuario: found.usuario,
+          error:
+            'Esta cuenta estuvo registrada y fue dada de baja. Usa el Formulario de Activación enviando un código a tu correo registrado.',
+        })
+      }
       return res.status(409).json({ error: 'El usuario o correo ya se encuentra registrado.' })
     }
 
+    const [countRows] = await pool.query<any[]>(
+      'SELECT COUNT(*) AS total FROM wp_control_usuarios'
+    )
+    const isFirst = Number(countRows?.[0]?.total || 0) === 0
+    const rol: RolUsuario = isFirst || usuario.toLowerCase() === 'admin' ? 'admin' : 'usuario'
+
     const [insertRes] = await pool.query<any>(
-      `INSERT INTO wp_control_usuarios (usuario, correo, password_hash, estado, fecha_alta)
-       VALUES (?, ?, ?, 'activo', NOW())`,
-      [usuario, correo, passwordHash]
+      `INSERT INTO wp_control_usuarios (usuario, correo, password_hash, rol, estado, fecha_alta)
+       VALUES (?, ?, ?, ?, 'activo', NOW())`,
+      [usuario, correo, passwordHash, rol]
     )
 
     return res.status(201).json({
       ok: true,
-      registered: { id_usuario: insertRes.insertId, usuario, correo, estado: 'activo' },
+      registered: { id_usuario: insertRes.insertId, usuario, correo, rol, estado: 'activo' },
       origen: 'mysql',
     })
   } catch {
     try {
       const result = await registerCloudUser(usuario, correo, passwordHash)
+      if ((result as any).deactivated) {
+        return res.status(403).json({
+          requiresActivation: true,
+          correo: (result as any).existingEmail || correo,
+          usuario: (result as any).existingUser || usuario,
+          error:
+            'Esta cuenta estuvo registrada y fue dada de baja. Usa el Formulario de Activación enviando un código a tu correo registrado.',
+        })
+      }
       if (result.conflict) {
         return res.status(409).json({ error: 'El usuario o correo ya se encuentra registrado.' })
       }

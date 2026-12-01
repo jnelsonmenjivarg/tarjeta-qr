@@ -62,3 +62,28 @@ export function slugify(text: string): string {
     .replace(/(^-|-$)/g, '')
     .slice(0, 80)
 }
+
+const ACTIVATION_SECRET = process.env.ACTIVATION_SECRET || 'conectaqr-utla-2026-activation-key'
+
+export function generateActivationCode(): string {
+  return String(Math.floor(100000 + Math.random() * 900000))
+}
+
+export function signActivationToken(email: string, code: string, expiresAtMs: number): string {
+  const payload = `${email.trim().toLowerCase()}|${code.trim()}|${expiresAtMs}`
+  const sig = crypto.createHmac('sha256', ACTIVATION_SECRET).update(payload).digest('hex')
+  return `${expiresAtMs}.${sig}`
+}
+
+export function verifyActivationToken(email: string, code: string, token: string): boolean {
+  if (!token || !token.includes('.')) return false
+  const [expStr, sig] = token.split('.')
+  const exp = Number(expStr)
+  if (!exp || Date.now() > exp) return false
+  const expectedPayload = `${email.trim().toLowerCase()}|${code.trim()}|${exp}`
+  const expectedSig = crypto
+    .createHmac('sha256', ACTIVATION_SECRET)
+    .update(expectedPayload)
+    .digest('hex')
+  return sig === expectedSig
+}

@@ -35,11 +35,30 @@ export async function ensureAppTables(): Promise<void> {
       usuario VARCHAR(50) NOT NULL UNIQUE,
       correo VARCHAR(100) NOT NULL UNIQUE,
       password_hash VARCHAR(255) NOT NULL,
+      rol ENUM('admin', 'usuario') DEFAULT 'usuario',
       estado ENUM('activo', 'baja') DEFAULT 'activo',
+      codigo_activacion VARCHAR(20) NULL,
+      codigo_expira DATETIME NULL,
       fecha_alta DATETIME DEFAULT CURRENT_TIMESTAMP,
       fecha_baja DATETIME NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
   `)
+
+  try {
+    await pool.query(`ALTER TABLE wp_control_usuarios ADD COLUMN rol ENUM('admin', 'usuario') DEFAULT 'usuario'`)
+  } catch {
+    // already exists
+  }
+  try {
+    await pool.query(`ALTER TABLE wp_control_usuarios ADD COLUMN codigo_activacion VARCHAR(20) NULL`)
+  } catch {
+    // already exists
+  }
+  try {
+    await pool.query(`ALTER TABLE wp_control_usuarios ADD COLUMN codigo_expira DATETIME NULL`)
+  } catch {
+    // already exists
+  }
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS wp_historial_logins (

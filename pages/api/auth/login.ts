@@ -32,7 +32,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const user = rows[0]
     if (user.estado === 'baja') {
       return res.status(403).json({
-        error: 'Esta cuenta se encuentra dada de baja lógica. Contacta al administrador.',
+        requiresActivation: true,
+        correo: user.correo,
+        usuario: user.usuario,
+        error:
+          'Tu cuenta se encuentra dada de baja. Solicita un código de activación a tu correo registrado para reactivarla.',
       })
     }
 
@@ -52,13 +56,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         id_usuario: user.id_usuario,
         usuario: user.usuario,
         correo: user.correo,
+        rol: user.rol === 'admin' ? 'admin' : 'usuario',
         estado: user.estado,
       },
       ip,
       origen: 'mysql',
     })
   } catch {
-    // Cloud fallback via Sanity when MySQL is unavailable (Vercel)
     try {
       const cloudUser = await findCloudUserForLogin(usuario)
       if (!cloudUser) {
@@ -66,7 +70,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       }
       if (cloudUser.estado === 'baja') {
         return res.status(403).json({
-          error: 'Esta cuenta se encuentra dada de baja lógica. Contacta al administrador.',
+          requiresActivation: true,
+          correo: cloudUser.correo,
+          usuario: cloudUser.usuario,
+          error:
+            'Tu cuenta se encuentra dada de baja. Solicita un código de activación a tu correo registrado para reactivarla.',
         })
       }
       if (!verifyPassword(password, cloudUser.password_hash)) {
@@ -78,9 +86,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       return res.status(200).json({
         ok: true,
         user: {
-          id_usuario: cloudUser._id,
+          id_usuario: cloudUser._id || cloudUser.id_usuario,
           usuario: cloudUser.usuario,
           correo: cloudUser.correo,
+          rol: cloudUser.rol === 'admin' ? 'admin' : 'usuario',
           estado: cloudUser.estado,
         },
         ip,

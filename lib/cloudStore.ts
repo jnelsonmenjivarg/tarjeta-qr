@@ -2,12 +2,15 @@
 import { client, getWriteClient } from './sanity.client'
 import { PerfilData } from './types'
 
+export type RolUsuario = 'admin' | 'usuario'
+
 export interface CloudUsuario {
   _id: string
   id_usuario: string | number
   usuario: string
   correo: string
   password_hash?: string
+  rol: RolUsuario
   estado: 'activo' | 'baja'
   fecha_alta: string
   fecha_baja: string | null
@@ -29,7 +32,9 @@ declare global {
   // eslint-disable-next-line no-var
   var _memCards: PerfilData[] | undefined
   // eslint-disable-next-line no-var
-  var _memEstadoOverrides: Record<string, { estado: 'activo' | 'baja'; fecha_baja: string | null }> | undefined
+  var _memEstadoOverrides:
+    | Record<string, { estado?: 'activo' | 'baja'; fecha_baja?: string | null; rol?: RolUsuario }>
+    | undefined
 }
 
 function getMemUsuarios(): CloudUsuario[] {
@@ -84,6 +89,7 @@ export async function fetchCloudAdminData(): Promise<{
         _id,
         usuario,
         correo,
+        rol,
         estado,
         fecha_alta,
         fecha_baja
@@ -106,9 +112,10 @@ export async function fetchCloudAdminData(): Promise<{
             id_usuario: u._id,
             usuario: u.usuario,
             correo: u.correo,
-            estado: ov ? ov.estado : u.estado === 'baja' ? 'baja' : 'activo',
+            rol: ov?.rol || (u.rol === 'admin' ? 'admin' : 'usuario'),
+            estado: ov?.estado ? ov.estado : u.estado === 'baja' ? 'baja' : 'activo',
             fecha_alta: u.fecha_alta || new Date().toISOString(),
-            fecha_baja: ov ? ov.fecha_baja : u.fecha_baja || null,
+            fecha_baja: ov?.fecha_baja !== undefined ? ov.fecha_baja : u.fecha_baja || null,
           }
         })
       : []
@@ -116,7 +123,12 @@ export async function fetchCloudAdminData(): Promise<{
     const combinedUsers = [
       ...memUsers.map((u) => {
         const ov = overrides[String(u.id_usuario)]
-        return ov ? { ...u, estado: ov.estado, fecha_baja: ov.fecha_baja } : u
+        return {
+          ...u,
+          rol: ov?.rol || u.rol || 'usuario',
+          estado: ov?.estado || u.estado,
+          fecha_baja: ov?.fecha_baja !== undefined ? ov.fecha_baja : u.fecha_baja,
+        }
       }),
       ...sanityUsers.filter(
         (su) => !memUsers.some((mu) => mu.usuario.toLowerCase() === su.usuario.toLowerCase())
@@ -144,39 +156,90 @@ export async function fetchCloudAdminData(): Promise<{
   }
 }
 
-export async function toggleCloudUserEstado(idUsuario: string): Promise<'activo' | 'baja' | null> {
+export async function setCloudUserEstado(
+  idOrEmailOrUser: string,
+  nuevoEstado: 'activo' | 'baja',
+  newPasswordHash?: string
+): Promise<'activo' | 'baja' | null> {
+  const lower = idOrEmailOrUser.trim().toLowerCase()
   const writeClient = getWriteClient()
   if (writeClient) {
     const doc = await client.fetch(
-      `*[_type == "controlUsuario" && _id == $id][0]{ _id, estado }`,
-      { id: idUsuario }
+      `*[_type == "controlUsuario" && (_id == $q || lower(usuario) == $lower || lower(correo) == $lower)][0]{ _id }`,
+      { q: idOrEmailOrUser, lower }
     )
     if (doc) {
-      const nuevoEstado = doc.estado === 'activo' ? 'baja' : 'activo'
-      await writeClient
-        .patch(doc._id)
-        .set({
-          estado: nuevoEstado,
-          fecha_baja: nuevoEstado === 'baja' ? new Date().toISOString() : null,
-        })
-        .commit()
+      const patchData: any = {
+        estado: nuevoEstado,
+        fecha_baja: nuevoEstado === 'baja' ? new Date().toISOString() : null,
+      }
+      if (newPasswordHash) patchData.password_hash = newPasswordHash
+      await writeClient.patch(doc._id).set(patchData).commit()
       return nuevoEstado
     }
   }
 
+  const memUsers = getMemUsuarios()
+  const idx = memUsers.findIndex(
+    (u) =>
+      String(u.id_usuario) === idOrEmailOrUser ||
+      u.usuario.toLowerCase() === lower ||
+      u.correo.toLowerCase() === lower
+  )
+  if (idx >= 0) {
+    memUsers[idx].estado = nuevoEstado
+    memUsers[idx].fecha_baja = nuevoEstado === 'baja' ? new Date().toISOString() : null
+    if (newPasswordHash) memUsers[idx].password_hash = newPasswordHash
+    return nuevoEstado
+  }
+
   const { usuarios } = await fetchCloudAdminData()
   const found = usuarios.find(
-    (u) => String(u.id_usuario) === idUsuario || String(u._id) === idUsuario
+    (u) =>
+      String(u.id_usuario) === idOrEmailOrUser ||
+      u.usuario.toLowerCase() === lower ||
+      u.correo.toLowerCase() === lower
   )
   if (!found) return null
 
-  const nuevoEstado: 'activo' | 'baja' = found.estado === 'activo' ? 'baja' : 'activo'
   const overrides = getEstadoOverrides()
   overrides[String(found.id_usuario)] = {
+    ...overrides[String(found.id_usuario)],
     estado: nuevoEstado,
     fecha_baja: nuevoEstado === 'baja' ? new Date().toISOString() : null,
   }
   return nuevoEstado
+}
+
+export async function updateCloudUserRol(
+  idUsuario: string,
+  nuevoRol: RolUsuario
+): Promise<RolUsuario | null> {
+  const writeClient = getWriteClient()
+  if (writeClient) {
+    const doc = await client.fetch(
+      `*[_type == "controlUsuario" && _id == $id][0]{ _id }`,
+      { id: idUsuario }
+    )
+    if (doc) {
+      await writeClient.patch(doc._id).set({ rol: nuevoRol }).commit()
+      return nuevoRol
+    }
+  }
+
+  const memUsers = getMemUsuarios()
+  const foundMem = memUsers.find((u) => String(u.id_usuario) === idUsuario)
+  if (foundMem) {
+    foundMem.rol = nuevoRol
+    return nuevoRol
+  }
+
+  const overrides = getEstadoOverrides()
+  overrides[idUsuario] = {
+    ...overrides[idUsuario],
+    rol: nuevoRol,
+  }
+  return nuevoRol
 }
 
 export async function registerCloudUser(
@@ -184,28 +247,41 @@ export async function registerCloudUser(
   correo: string,
   passwordHash: string
 ) {
+  const lowerU = usuario.toLowerCase()
+  const lowerC = correo.toLowerCase()
+
   const memUsers = getMemUsuarios()
-  if (
-    memUsers.some(
-      (u) =>
-        u.usuario.toLowerCase() === usuario.toLowerCase() ||
-        u.correo.toLowerCase() === correo.toLowerCase()
-    )
-  ) {
+  const memExisting = memUsers.find(
+    (u) => u.usuario.toLowerCase() === lowerU || u.correo.toLowerCase() === lowerC
+  )
+  if (memExisting) {
+    if (memExisting.estado === 'baja') {
+      return { deactivated: true, existingEmail: memExisting.correo, existingUser: memExisting.usuario }
+    }
     return { conflict: true }
   }
 
+  let totalExistingCount = memUsers.length
   try {
     const existing = await client.fetch(
-      `*[_type == "controlUsuario" && (usuario == $usuario || correo == $correo)][0]{ _id }`,
-      { usuario, correo }
+      `*[_type == "controlUsuario" && (lower(usuario) == $lowerU || lower(correo) == $lowerC)][0]{ _id, estado, correo, usuario }`,
+      { lowerU, lowerC }
     )
     if (existing) {
+      if (existing.estado === 'baja') {
+        return { deactivated: true, existingEmail: existing.correo, existingUser: existing.usuario }
+      }
       return { conflict: true }
     }
+    const count = await client.fetch(`count(*[_type == "controlUsuario"])`)
+    if (typeof count === 'number') totalExistingCount += count
   } catch {
-    // ignore read error
+    // ignore
   }
+
+  // First registered user (or explicit 'admin') automatically receives Administrator role
+  const rol: RolUsuario =
+    totalExistingCount === 0 || lowerU === 'admin' ? 'admin' : 'usuario'
 
   const now = new Date().toISOString()
   const writeClient = getWriteClient()
@@ -216,6 +292,7 @@ export async function registerCloudUser(
       usuario,
       correo,
       password_hash: passwordHash,
+      rol,
       estado: 'activo',
       fecha_alta: now,
       fecha_baja: null,
@@ -226,6 +303,7 @@ export async function registerCloudUser(
         id_usuario: created._id,
         usuario,
         correo,
+        rol,
         estado: 'activo' as const,
       },
     }
@@ -238,6 +316,7 @@ export async function registerCloudUser(
     usuario,
     correo,
     password_hash: passwordHash,
+    rol,
     estado: 'activo',
     fecha_alta: now,
     fecha_baja: null,
@@ -248,6 +327,7 @@ export async function registerCloudUser(
       id_usuario: memId,
       usuario,
       correo,
+      rol,
       estado: 'activo' as const,
     },
   }
@@ -262,22 +342,31 @@ export async function findCloudUserForLogin(usuarioOrCorreo: string) {
   )
   if (memFound) {
     const ov = overrides[String(memFound.id_usuario)]
-    return ov ? { ...memFound, estado: ov.estado } : memFound
+    return {
+      ...memFound,
+      rol: ov?.rol || memFound.rol || 'usuario',
+      estado: ov?.estado || memFound.estado,
+    }
   }
 
   const doc = await client.fetch(
-    `*[_type == "controlUsuario" && (usuario == $u || correo == $u)][0]{
+    `*[_type == "controlUsuario" && (lower(usuario) == $lower || lower(correo) == $lower)][0]{
       _id,
       usuario,
       correo,
       password_hash,
+      rol,
       estado
     }`,
-    { u: usuarioOrCorreo }
+    { lower }
   )
   if (!doc) return null
   const ov = overrides[String(doc._id)]
-  return ov ? { ...doc, estado: ov.estado } : doc
+  return {
+    ...doc,
+    rol: ov?.rol || (doc.rol === 'admin' ? 'admin' : 'usuario'),
+    estado: ov?.estado || doc.estado,
+  }
 }
 
 export async function logCloudAccess(usuario: string, ip: string) {

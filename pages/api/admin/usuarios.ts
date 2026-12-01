@@ -4,17 +4,22 @@ import { ensureAppTables, getPool } from '../../../lib/db'
 import {
   clearCloudAdminData,
   fetchCloudAdminData,
-  toggleCloudUserEstado,
+  RolUsuario,
+  setCloudUserEstado,
+  updateCloudUserRol,
 } from '../../../lib/cloudStore'
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+  const actorUsuario = String(req.body?.actorUsuario || req.query?.actorUsuario || '').trim()
+  const actorRol = String(req.body?.actorRol || req.query?.actorRol || 'usuario') as RolUsuario
+
   try {
     await ensureAppTables()
     const pool = getPool()
 
     if (req.method === 'GET') {
       const [usuarios] = await pool.query<any[]>(
-        'SELECT id_usuario, usuario, correo, estado, fecha_alta, fecha_baja FROM wp_control_usuarios ORDER BY id_usuario DESC'
+        'SELECT id_usuario, usuario, correo, rol, estado, fecha_alta, fecha_baja FROM wp_control_usuarios ORDER BY id_usuario DESC'
       )
       const [logins] = await pool.query<any[]>(
         'SELECT id_log, id_usuario, usuario, direccion_ip, fecha_acceso FROM wp_historial_logins ORDER BY id_log DESC LIMIT 30'
@@ -23,25 +28,68 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     if (req.method === 'PATCH') {
+      const action = String(req.body?.action || 'toggleEstado')
       const id = Number(req.body?.id_usuario)
-      if (!id) return res.status(400).json({ error: 'id_usuario inválido' })
+      const targetUser = String(req.body?.targetUsuario || '').trim()
 
+      // Role change: ONLY admin
+      if (action === 'changeRole') {
+        if (actorRol !== 'admin') {
+          return res.status(403).json({
+            error: 'Solo un usuario con rol Administrador puede cambiar roles.',
+          })
+        }
+        const nuevoRol: RolUsuario = req.body?.rol === 'admin' ? 'admin' : 'usuario'
+        await pool.query('UPDATE wp_control_usuarios SET rol = ? WHERE id_usuario = ?', [
+          nuevoRol,
+          id,
+        ])
+        return res.status(200).json({ ok: true, rol: nuevoRol })
+      }
+
+      // Self-deactivation or admin management
       const [rows] = await pool.query<any[]>(
-        'SELECT estado FROM wp_control_usuarios WHERE id_usuario = ?',
-        [id]
+        'SELECT id_usuario, usuario, estado FROM wp_control_usuarios WHERE id_usuario = ? OR usuario = ? LIMIT 1',
+        [id || 0, targetUser]
       )
       if (rows.length === 0) return res.status(404).json({ error: 'Usuario no encontrado' })
 
-      const nuevoEstado = rows[0].estado === 'activo' ? 'baja' : 'activo'
+      const target = rows[0]
+      const isSelf = actorUsuario.toLowerCase() === String(target.usuario).toLowerCase()
+
+      if (actorRol !== 'admin' && !isSelf) {
+        return res.status(403).json({
+          error: 'Cada usuario únicamente puede darse de baja a sí mismo.',
+        })
+      }
+
+      if (actorRol !== 'admin' && target.estado === 'baja') {
+        return res.status(403).json({
+          error: 'Para reactivar tu cuenta debes usar el Formulario de Activación por código de correo.',
+        })
+      }
+
+      const nuevoEstado =
+        req.body?.forceEstado === 'baja'
+          ? 'baja'
+          : target.estado === 'activo'
+          ? 'baja'
+          : 'activo'
+
       await pool.query(
         'UPDATE wp_control_usuarios SET estado = ?, fecha_baja = ? WHERE id_usuario = ?',
-        [nuevoEstado, nuevoEstado === 'baja' ? new Date() : null, id]
+        [nuevoEstado, nuevoEstado === 'baja' ? new Date() : null, target.id_usuario]
       )
 
       return res.status(200).json({ ok: true, estado: nuevoEstado, origen: 'mysql' })
     }
 
     if (req.method === 'DELETE') {
+      if (actorRol !== 'admin') {
+        return res.status(403).json({
+          error: 'Acceso denegado: solo el rol Administrador puede limpiar la tabla de usuarios.',
+        })
+      }
       await pool.query('SET FOREIGN_KEY_CHECKS = 0')
       await pool.query('TRUNCATE TABLE wp_historial_logins')
       await pool.query('TRUNCATE TABLE wp_control_usuarios')
@@ -59,16 +107,47 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       }
 
       if (req.method === 'PATCH') {
-        const rawId = String(req.body?.id_usuario || '')
-        if (!rawId) return res.status(400).json({ error: 'id_usuario inválido' })
-        const nuevoEstado = await toggleCloudUserEstado(rawId)
-        if (!nuevoEstado) {
-          return res.status(404).json({ error: 'Usuario no encontrado' })
+        const action = String(req.body?.action || 'toggleEstado')
+        const rawId = String(req.body?.id_usuario || req.body?.targetUsuario || '')
+
+        if (action === 'changeRole') {
+          if (actorRol !== 'admin') {
+            return res.status(403).json({
+              error: 'Solo un usuario con rol Administrador puede cambiar roles.',
+            })
+          }
+          const nuevoRol: RolUsuario = req.body?.rol === 'admin' ? 'admin' : 'usuario'
+          await updateCloudUserRol(rawId, nuevoRol)
+          return res.status(200).json({ ok: true, rol: nuevoRol, origen: 'sanity' })
         }
+
+        const targetUsuario = String(req.body?.targetUsuario || '')
+        const isSelf =
+          actorUsuario && targetUsuario && actorUsuario.toLowerCase() === targetUsuario.toLowerCase()
+
+        if (actorRol !== 'admin' && !isSelf) {
+          return res.status(403).json({
+            error: 'Cada usuario únicamente puede darse de baja a sí mismo.',
+          })
+        }
+
+        const nuevoEstado: 'activo' | 'baja' =
+          req.body?.forceEstado === 'baja' || actorRol !== 'admin'
+            ? 'baja'
+            : req.body?.nuevoEstado === 'activo'
+            ? 'activo'
+            : 'baja'
+
+        await setCloudUserEstado(rawId || targetUsuario, nuevoEstado)
         return res.status(200).json({ ok: true, estado: nuevoEstado, origen: 'sanity' })
       }
 
       if (req.method === 'DELETE') {
+        if (actorRol !== 'admin') {
+          return res.status(403).json({
+            error: 'Acceso denegado: solo el rol Administrador puede limpiar la tabla de usuarios.',
+          })
+        }
         await clearCloudAdminData()
         return res.status(200).json({ ok: true, cleared: true })
       }

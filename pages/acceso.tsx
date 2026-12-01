@@ -11,18 +11,30 @@ import {
   getLocalUserCards,
   getLocalUsersDb,
   mergeUserCards,
+  RolUsuario,
   saveActiveSession,
   saveLocalLoginRecord,
   saveLocalUserRecord,
+  updateLocalUserStatus,
 } from '../lib/session'
 
 export default function AccesoPage() {
   const { lang, t } = useLanguage()
   const router = useRouter()
-  const [mode, setMode] = useState<'login' | 'register'>('login')
+  const [mode, setMode] = useState<'login' | 'register' | 'activate'>('login')
   const [usuario, setUsuario] = useState('')
   const [correo, setCorreo] = useState('')
   const [password, setPassword] = useState('')
+
+  // Activation flow states
+  const [actEmail, setActEmail] = useState('')
+  const [actCode, setActCode] = useState('')
+  const [actToken, setActToken] = useState('')
+  const [actNewPassword, setActNewPassword] = useState('')
+  const [codeSent, setCodeSent] = useState(false)
+  const [previewEmailUrl, setPreviewEmailUrl] = useState('')
+  const [demoCodeHint, setDemoCodeHint] = useState('')
+
   const [activeUser, setActiveUser] = useState<ActiveSessionUser | null>(null)
   const [infoMsg, setInfoMsg] = useState('')
   const [errorMsg, setErrorMsg] = useState('')
@@ -58,6 +70,23 @@ export default function AccesoPage() {
     }
   }
 
+  const switchToActivationWithEmail = (emailToActivate: string, msg?: string) => {
+    setMode('activate')
+    setActEmail(emailToActivate)
+    setCodeSent(false)
+    setActCode('')
+    setActToken('')
+    setPreviewEmailUrl('')
+    setDemoCodeHint('')
+    setErrorMsg('')
+    setInfoMsg(
+      msg ||
+        (lang === 'en'
+          ? 'Your account was previously deactivated. Send a verification code to your registered email to reactivate it.'
+          : 'Tu cuenta estuvo registrada y fue dada de baja. Solicita el código a tu correo registrado para reactivarla.')
+    )
+  }
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setErrorMsg('')
@@ -69,18 +98,23 @@ export default function AccesoPage() {
 
     try {
       if (mode === 'register') {
-        const localExisting = getLocalUsersDb().find(
+        const localUsers = getLocalUsersDb()
+        const localExisting = localUsers.find(
           (u) =>
             u.usuario.toLowerCase() === cleanUser.toLowerCase() ||
             u.correo.toLowerCase() === cleanEmail
         )
         if (localExisting) {
+          setLoading(false)
+          if (localExisting.estado === 'baja') {
+            switchToActivationWithEmail(localExisting.correo)
+            return
+          }
           setErrorMsg(
             lang === 'en'
               ? 'Username or email is already registered.'
               : 'El usuario o correo ya se encuentra registrado.'
           )
-          setLoading(false)
           return
         }
 
@@ -91,24 +125,36 @@ export default function AccesoPage() {
         })
         const data = await res.json()
         if (!res.ok) {
-          setErrorMsg(data.error || 'Error')
           setLoading(false)
+          if (data.requiresActivation) {
+            switchToActivationWithEmail(data.correo || cleanEmail, data.error)
+            return
+          }
+          setErrorMsg(data.error || 'Error')
           return
         }
+
+        const assignedRole: RolUsuario =
+          localUsers.length === 0 || cleanUser.toLowerCase() === 'admin'
+            ? 'admin'
+            : data.registered?.rol === 'admin'
+            ? 'admin'
+            : 'usuario'
 
         const regUser = data.registered || {
           id_usuario: `u-${Date.now().toString(36)}`,
           usuario: cleanUser,
           correo: cleanEmail,
+          rol: assignedRole,
           estado: 'activo',
         }
 
-        // Persist user permanently so Vercel serverless cold-starts never lose it
         saveLocalUserRecord({
           id_usuario: regUser.id_usuario,
           usuario: regUser.usuario,
           correo: regUser.correo,
           passwordPlain: password,
+          rol: assignedRole,
           estado: 'activo',
           fecha_alta: new Date().toISOString(),
           fecha_baja: null,
@@ -120,13 +166,24 @@ export default function AccesoPage() {
         setLoading(false)
         setInfoMsg(
           lang === 'en'
-            ? `Account "${cleanUser}" registered! Now enter your password below to sign in.`
-            : `¡Usuario "${cleanUser}" registrado! Ingresa tu contraseña abajo para iniciar sesión.`
+            ? `Account "${cleanUser}" (${assignedRole.toUpperCase()}) registered! Enter your password below to sign in.`
+            : `¡Usuario "${cleanUser}" (Rol: ${assignedRole.toUpperCase()}) registrado! Ingresa tu contraseña abajo para iniciar sesión.`
         )
         return
       }
 
       // MODE === LOGIN
+      const localMatchPre = getLocalUsersDb().find(
+        (u) =>
+          u.usuario.toLowerCase() === cleanUser.toLowerCase() ||
+          u.correo.toLowerCase() === cleanUser.toLowerCase()
+      )
+      if (localMatchPre && localMatchPre.estado === 'baja') {
+        setLoading(false)
+        switchToActivationWithEmail(localMatchPre.correo)
+        return
+      }
+
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -134,58 +191,52 @@ export default function AccesoPage() {
       })
       const data = await res.json()
 
+      if (!res.ok && data.requiresActivation) {
+        setLoading(false)
+        switchToActivationWithEmail(data.correo || cleanUser, data.error)
+        return
+      }
+
       if (res.ok && data.user) {
+        const finalRole: RolUsuario =
+          localMatchPre?.rol === 'admin' || data.user.rol === 'admin' ? 'admin' : 'usuario'
+
         saveLocalUserRecord({
           id_usuario: data.user.id_usuario,
           usuario: data.user.usuario,
           correo: data.user.correo,
           passwordPlain: password,
+          rol: finalRole,
           estado: 'activo',
-          fecha_alta: new Date().toISOString(),
+          fecha_alta: localMatchPre?.fecha_alta || new Date().toISOString(),
           fecha_baja: null,
         })
         saveLocalLoginRecord(data.user.usuario, data.ip || '127.0.0.1')
-        const saved = saveActiveSession(data.user, data.ip)
+        const saved = saveActiveSession({ ...data.user, rol: finalRole }, data.ip)
         setActiveUser(saved)
         setPassword('')
         await routeAuthenticatedUser(data.user.usuario, data.user.correo)
         return
       }
 
-      // Serverless cold-start fallback: check persistent local users DB
-      const localMatch = getLocalUsersDb().find(
-        (u) =>
-          u.usuario.toLowerCase() === cleanUser.toLowerCase() ||
-          u.correo.toLowerCase() === cleanUser.toLowerCase()
-      )
-
-      if (localMatch) {
-        if (localMatch.estado === 'baja') {
-          setErrorMsg(
-            lang === 'en'
-              ? 'This account is logically deactivated. Contact the administrator.'
-              : 'Esta cuenta se encuentra dada de baja lógica. Contacta al administrador.'
-          )
-          setLoading(false)
-          return
-        }
-        if (localMatch.passwordPlain && localMatch.passwordPlain === password) {
-          const fallbackIp = 'Web-Client'
-          saveLocalLoginRecord(localMatch.usuario, fallbackIp)
-          const saved = saveActiveSession(
-            {
-              id_usuario: localMatch.id_usuario,
-              usuario: localMatch.usuario,
-              correo: localMatch.correo,
-              estado: localMatch.estado,
-            },
-            fallbackIp
-          )
-          setActiveUser(saved)
-          setPassword('')
-          await routeAuthenticatedUser(localMatch.usuario, localMatch.correo)
-          return
-        }
+      // Serverless cold-start fallback
+      if (localMatchPre && localMatchPre.passwordPlain === password) {
+        const fallbackIp = 'Web-Client'
+        saveLocalLoginRecord(localMatchPre.usuario, fallbackIp)
+        const saved = saveActiveSession(
+          {
+            id_usuario: localMatchPre.id_usuario,
+            usuario: localMatchPre.usuario,
+            correo: localMatchPre.correo,
+            rol: localMatchPre.rol,
+            estado: localMatchPre.estado,
+          },
+          fallbackIp
+        )
+        setActiveUser(saved)
+        setPassword('')
+        await routeAuthenticatedUser(localMatchPre.usuario, localMatchPre.correo)
+        return
       }
 
       setErrorMsg(data.error || (lang === 'en' ? 'Invalid credentials.' : 'Credenciales inválidas.'))
@@ -200,6 +251,139 @@ export default function AccesoPage() {
     }
   }
 
+  const handleSendActivationCode = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setErrorMsg('')
+    setInfoMsg('')
+    setPreviewEmailUrl('')
+    setDemoCodeHint('')
+    setLoading(true)
+
+    const cleanMail = actEmail.trim().toLowerCase()
+    const localDeactivated = getLocalUsersDb().find(
+      (u) => u.correo.toLowerCase() === cleanMail && u.estado === 'baja'
+    )
+
+    try {
+      const res = await fetch('/api/auth/send-code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          correo: cleanMail,
+          usuario: localDeactivated?.usuario || '',
+          clientVerifiedBaja: Boolean(localDeactivated),
+        }),
+      })
+      const data = await res.json()
+      setLoading(false)
+
+      if (!res.ok) {
+        setErrorMsg(data.error || 'No se pudo enviar el código.')
+        return
+      }
+
+      setActToken(data.activationToken)
+      setCodeSent(true)
+      if (data.previewUrl) setPreviewEmailUrl(data.previewUrl)
+      if (data.demoCode) setDemoCodeHint(data.demoCode)
+
+      setInfoMsg(
+        lang === 'en'
+          ? `A 6-digit activation code was sent to ${cleanMail}. Enter it below to reactivate your account.`
+          : `Se envió un código de 6 dígitos al correo registrado ${cleanMail}. Ingrésalo abajo para reactivar tu cuenta.`
+      )
+    } catch {
+      setLoading(false)
+      setErrorMsg(
+        lang === 'en' ? 'Could not send verification code.' : 'Error al enviar el código de activación.'
+      )
+    }
+  }
+
+  const handleConfirmActivation = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setErrorMsg('')
+    setInfoMsg('')
+    setLoading(true)
+
+    const cleanMail = actEmail.trim().toLowerCase()
+    try {
+      const res = await fetch('/api/auth/activate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          correo: cleanMail,
+          codigo: actCode.trim(),
+          activationToken: actToken,
+          newPassword: actNewPassword,
+        }),
+      })
+      const data = await res.json()
+      setLoading(false)
+
+      if (!res.ok) {
+        setErrorMsg(data.error || 'Código inválido.')
+        return
+      }
+
+      updateLocalUserStatus(cleanMail, 'activo', actNewPassword.length >= 6 ? actNewPassword : undefined)
+      const restored = getLocalUsersDb().find((u) => u.correo.toLowerCase() === cleanMail)
+      if (restored?.usuario) setUsuario(restored.usuario)
+
+      setCodeSent(false)
+      setActCode('')
+      setActNewPassword('')
+      setPreviewEmailUrl('')
+      setDemoCodeHint('')
+      setMode('login')
+      setInfoMsg(
+        lang === 'en'
+          ? 'Account reactivated successfully! You can now sign in with your password.'
+          : '¡Cuenta reactivada con éxito! Ya puedes iniciar sesión con tu contraseña.'
+      )
+    } catch {
+      setLoading(false)
+      setErrorMsg(lang === 'en' ? 'Error reactivating account.' : 'Error al reactivar la cuenta.')
+    }
+  }
+
+  const handleSelfDeactivate = async () => {
+    if (!activeUser) return
+    const confirmMsg =
+      lang === 'en'
+        ? 'Are you sure you want to deactivate your account? To return later, you will need to activate it with a code sent to your registered email.'
+        : '¿Seguro que deseas darte de baja? Si deseas volver después, deberás reactivar tu cuenta mediante un código enviado a tu correo registrado.'
+    if (!window.confirm(confirmMsg)) return
+
+    updateLocalUserStatus(activeUser.correo, 'baja')
+    updateLocalUserStatus(activeUser.usuario, 'baja')
+    try {
+      await fetch('/api/admin/usuarios', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id_usuario: activeUser.id_usuario,
+          targetUsuario: activeUser.usuario,
+          actorUsuario: activeUser.usuario,
+          actorRol: activeUser.rol,
+          forceEstado: 'baja',
+        }),
+      })
+    } catch {
+      // ignore
+    }
+
+    const prevEmail = activeUser.correo
+    clearActiveSession()
+    setActiveUser(null)
+    switchToActivationWithEmail(
+      prevEmail,
+      lang === 'en'
+        ? `Your account (${prevEmail}) has been deactivated. Whenever you wish to return, request an activation code below.`
+        : `Tu cuenta (${prevEmail}) ha sido dada de baja. Cuando desees volver, solicita un código de activación aquí.`
+    )
+  }
+
   const handleLogout = () => {
     clearActiveSession()
     setActiveUser(null)
@@ -212,7 +396,7 @@ export default function AccesoPage() {
 
   return (
     <Layout title={t.seo.authTitle} description={t.seo.authDesc}>
-      <div className="container" style={{ paddingTop: '36px', maxWidth: '540px' }}>
+      <div className="container" style={{ paddingTop: '36px', maxWidth: '560px' }}>
         <h1 style={{ margin: '0 0 8px 0', fontSize: '28px' }}>{t.auth.title}</h1>
         <p style={{ margin: '0 0 24px 0', color: '#475569', fontSize: '14px' }}>{t.auth.subtitle}</p>
 
@@ -228,7 +412,10 @@ export default function AccesoPage() {
             }}
           >
             <div style={{ fontSize: '16px', color: '#0f172a' }}>
-              ✅ {t.auth.loggedAs} <strong>{activeUser.usuario}</strong> ({activeUser.correo})
+              ✅ {t.auth.loggedAs} <strong>{activeUser.usuario}</strong> ({activeUser.correo}) —{' '}
+              <span style={{ fontWeight: 700, color: '#0369a1' }}>
+                {activeUser.rol === 'admin' ? 'ADMINISTRADOR' : lang === 'en' ? 'USER' : 'USUARIO'}
+              </span>
             </div>
 
             <div
@@ -255,6 +442,14 @@ export default function AccesoPage() {
               </Link>
               <button
                 type="button"
+                onClick={handleSelfDeactivate}
+                className="btn btn-secondary"
+                style={{ borderColor: '#fca5a5', color: '#b91c1c' }}
+              >
+                ⚠️ {lang === 'en' ? 'Deactivate My Account' : 'Darme de baja'}
+              </button>
+              <button
+                type="button"
                 onClick={handleLogout}
                 className="btn"
                 style={{ backgroundColor: '#dc2626', color: '#ffffff' }}
@@ -265,7 +460,8 @@ export default function AccesoPage() {
           </div>
         ) : (
           <div className="card-box">
-            <div style={{ display: 'flex', gap: '8px', marginBottom: '20px' }}>
+            {/* 3 Pestañas: Iniciar Sesión | Registrarse Gratis | Activar Cuenta */}
+            <div style={{ display: 'flex', gap: '6px', marginBottom: '20px', flexWrap: 'wrap' }}>
               <button
                 type="button"
                 onClick={() => {
@@ -273,7 +469,7 @@ export default function AccesoPage() {
                   setErrorMsg('')
                 }}
                 className={`btn ${mode === 'login' ? 'btn-primary' : 'btn-secondary'}`}
-                style={{ flex: 1 }}
+                style={{ flex: 1, padding: '10px 12px', fontSize: '13px' }}
               >
                 {t.auth.loginTab}
               </button>
@@ -285,9 +481,20 @@ export default function AccesoPage() {
                   setInfoMsg('')
                 }}
                 className={`btn ${mode === 'register' ? 'btn-primary' : 'btn-secondary'}`}
-                style={{ flex: 1 }}
+                style={{ flex: 1, padding: '10px 12px', fontSize: '13px' }}
               >
                 {t.auth.registerTab}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('activate')
+                  setErrorMsg('')
+                }}
+                className={`btn ${mode === 'activate' ? 'btn-primary' : 'btn-secondary'}`}
+                style={{ flex: 1, padding: '10px 12px', fontSize: '13px' }}
+              >
+                🔑 {lang === 'en' ? 'Activate Account' : 'Activar Cuenta'}
               </button>
             </div>
 
@@ -302,65 +509,194 @@ export default function AccesoPage() {
                   marginBottom: '14px',
                 }}
               >
-                {infoMsg}
+                <div>{infoMsg}</div>
+                {previewEmailUrl && (
+                  <div style={{ marginTop: '6px' }}>
+                    📧{' '}
+                    <a
+                      href={previewEmailUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ color: '#0369a1', fontWeight: 700 }}
+                    >
+                      {lang === 'en'
+                        ? 'Open generated email message (Inbox Preview)'
+                        : 'Abrir correo enviado en bandeja de prueba'}
+                    </a>
+                  </div>
+                )}
+                {demoCodeHint && (
+                  <div style={{ marginTop: '6px', fontSize: '12.5px', color: '#1e3a8a', fontWeight: 700 }}>
+                    🔑 {lang === 'en' ? 'Verification Code sent:' : 'Código enviado al correo:'}{' '}
+                    <span style={{ letterSpacing: '2px', backgroundColor: '#ffffff', padding: '2px 8px', borderRadius: '6px' }}>
+                      {demoCodeHint}
+                    </span>
+                  </div>
+                )}
               </div>
             )}
 
-            <form onSubmit={handleSubmit} autoComplete="off" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <div>
-                <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '4px' }}>
-                  {t.auth.username}
-                </label>
-                <input
-                  className="input-field"
-                  required
-                  autoComplete="off"
-                  value={usuario}
-                  onChange={(e) => setUsuario(e.target.value)}
-                />
-              </div>
+            {mode === 'activate' ? (
+              /* ── FORMULARIO DE REACTIVACIÓN POR CÓDIGO AL CORREO REGISTRADO ── */
+              !codeSent ? (
+                <form onSubmit={handleSendActivationCode} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                  <p style={{ margin: 0, fontSize: '13.5px', color: '#475569' }}>
+                    {lang === 'en'
+                      ? 'If you previously deactivated your account, enter the email address you had registered. We will send you a 6-digit verification code to reactivate it.'
+                      : 'Si te diste de baja anteriormente, ingresa el correo electrónico que tenías registrado. Enviaremos un código de 6 dígitos para reactivar tu cuenta.'}
+                  </p>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '4px' }}>
+                      {lang === 'en' ? 'Registered Email Address' : 'Correo electrónico registrado'}
+                    </label>
+                    <input
+                      type="email"
+                      className="input-field"
+                      required
+                      placeholder="correo@ejemplo.com"
+                      value={actEmail}
+                      onChange={(e) => setActEmail(e.target.value)}
+                    />
+                  </div>
 
-              {mode === 'register' && (
+                  {errorMsg && (
+                    <div style={{ padding: '10px', backgroundColor: '#fee2e2', color: '#991b1b', borderRadius: '8px', fontSize: '13px' }}>
+                      {errorMsg}
+                    </div>
+                  )}
+
+                  <button type="submit" disabled={loading} className="btn btn-primary">
+                    📨 {lang === 'en' ? 'Send Verification Code' : 'Enviar código de activación al correo'}
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={handleConfirmActivation} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '4px' }}>
+                      {lang === 'en' ? 'Registered Email' : 'Correo registrado'}
+                    </label>
+                    <input type="email" className="input-field" value={actEmail} readOnly style={{ backgroundColor: '#f8fafc' }} />
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '4px' }}>
+                      {lang === 'en' ? '6-Digit Activation Code' : 'Código de activación (6 dígitos)'}
+                    </label>
+                    <input
+                      className="input-field"
+                      required
+                      maxLength={6}
+                      placeholder="123456"
+                      value={actCode}
+                      onChange={(e) => setActCode(e.target.value)}
+                      style={{ letterSpacing: '4px', fontWeight: 700, fontSize: '16px' }}
+                    />
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '4px' }}>
+                      {lang === 'en'
+                        ? 'New Password (optional — leave blank to keep previous)'
+                        : 'Nueva contraseña (opcional — deja vacío para mantener la anterior)'}
+                    </label>
+                    <input
+                      type="password"
+                      className="input-field"
+                      minLength={6}
+                      autoComplete="new-password"
+                      value={actNewPassword}
+                      onChange={(e) => setActNewPassword(e.target.value)}
+                    />
+                  </div>
+
+                  {errorMsg && (
+                    <div style={{ padding: '10px', backgroundColor: '#fee2e2', color: '#991b1b', borderRadius: '8px', fontSize: '13px' }}>
+                      {errorMsg}
+                    </div>
+                  )}
+
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                    <button type="submit" disabled={loading} className="btn btn-primary" style={{ flex: 2 }}>
+                      ✅ {lang === 'en' ? 'Verify Code & Reactivate Account' : 'Verificar código y reactivar cuenta'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCodeSent(false)}
+                      className="btn btn-secondary"
+                      style={{ flex: 1 }}
+                    >
+                      {lang === 'en' ? 'Resend' : 'Reenviar'}
+                    </button>
+                  </div>
+                </form>
+              )
+            ) : (
+              /* ── FORMULARIO DE LOGIN / REGISTRO NUEVO ── */
+              <form onSubmit={handleSubmit} autoComplete="off" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                {mode === 'register' && getLocalUsersDb().length === 0 && (
+                  <div style={{ padding: '8px 12px', backgroundColor: '#fef3c7', color: '#92400e', borderRadius: '8px', fontSize: '12.5px' }}>
+                    👑{' '}
+                    {lang === 'en'
+                      ? 'Note: Since the users table is empty, the first registered user automatically receives the Administrator role.'
+                      : 'Nota: Al estar limpia la tabla de usuarios, el primer usuario registrado recibirá automáticamente el rol de Administrador.'}
+                  </div>
+                )}
+
                 <div>
                   <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '4px' }}>
-                    {t.auth.email}
+                    {t.auth.username}
                   </label>
                   <input
-                    type="email"
                     className="input-field"
                     required
                     autoComplete="off"
-                    value={correo}
-                    onChange={(e) => setCorreo(e.target.value)}
+                    value={usuario}
+                    onChange={(e) => setUsuario(e.target.value)}
                   />
                 </div>
-              )}
 
-              <div>
-                <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '4px' }}>
-                  {t.auth.password}
-                </label>
-                <input
-                  type="password"
-                  className="input-field"
-                  required
-                  minLength={6}
-                  autoComplete="new-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-              </div>
+                {mode === 'register' && (
+                  <div>
+                    <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '4px' }}>
+                      {t.auth.email}
+                    </label>
+                    <input
+                      type="email"
+                      className="input-field"
+                      required
+                      autoComplete="off"
+                      value={correo}
+                      onChange={(e) => setCorreo(e.target.value)}
+                    />
+                  </div>
+                )}
 
-              {errorMsg && (
-                <div style={{ padding: '10px', backgroundColor: '#fee2e2', color: '#991b1b', borderRadius: '8px', fontSize: '13px' }}>
-                  {errorMsg}
+                <div>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '4px' }}>
+                    {t.auth.password}
+                  </label>
+                  <input
+                    type="password"
+                    className="input-field"
+                    required
+                    minLength={6}
+                    autoComplete="new-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                  />
                 </div>
-              )}
 
-              <button type="submit" disabled={loading} className="btn btn-primary">
-                {mode === 'login' ? t.auth.loginBtn : t.auth.registerBtn}
-              </button>
-            </form>
+                {errorMsg && (
+                  <div style={{ padding: '10px', backgroundColor: '#fee2e2', color: '#991b1b', borderRadius: '8px', fontSize: '13px' }}>
+                    {errorMsg}
+                  </div>
+                )}
+
+                <button type="submit" disabled={loading} className="btn btn-primary">
+                  {mode === 'login' ? t.auth.loginBtn : t.auth.registerBtn}
+                </button>
+              </form>
+            )}
           </div>
         )}
       </div>

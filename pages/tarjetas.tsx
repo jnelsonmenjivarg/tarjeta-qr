@@ -1,13 +1,17 @@
 // pages/tarjetas.tsx
 import React, { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/router'
 import Layout from '../components/Layout'
 import TarjetaPerfil from '../components/TarjetaPerfil'
 import { useLanguage } from '../lib/i18n'
 import {
+  clearActiveSession,
   getActiveSession,
   getLocalUserCards,
   mergeUserCards,
+  RolUsuario,
+  updateLocalUserStatus,
 } from '../lib/session'
 import { Lang, PerfilData } from '../lib/types'
 
@@ -15,11 +19,13 @@ interface SessionUser {
   id_usuario: number | string
   usuario: string
   correo: string
+  rol?: RolUsuario
   ip?: string
 }
 
 export default function TarjetasDirectoryPage() {
   const { lang, t } = useLanguage()
+  const router = useRouter()
   const [sessionUser, setSessionUser] = useState<SessionUser | null>(null)
   const [authChecked, setAuthChecked] = useState(false)
   const [cards, setCards] = useState<PerfilData[]>([])
@@ -80,6 +86,35 @@ export default function TarjetasDirectoryPage() {
 
   const toggleLanguageOrder = () => {
     setLeftLang((prev) => (prev === 'en' ? 'es' : 'en'))
+  }
+
+  const handleSelfDeactivate = async () => {
+    if (!sessionUser) return
+    const confirmMsg =
+      lang === 'en'
+        ? 'Are you sure you want to deactivate your account? To return later, you will need the Activation Form with a code sent to your email.'
+        : '¿Seguro que deseas darte de baja? Si deseas volver después, deberás usar el Formulario de Activación enviando un código a tu correo registrado.'
+    if (!window.confirm(confirmMsg)) return
+
+    updateLocalUserStatus(sessionUser.correo, 'baja')
+    updateLocalUserStatus(sessionUser.usuario, 'baja')
+    try {
+      await fetch('/api/admin/usuarios', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id_usuario: sessionUser.id_usuario,
+          targetUsuario: sessionUser.usuario,
+          actorUsuario: sessionUser.usuario,
+          actorRol: sessionUser.rol || 'usuario',
+          forceEstado: 'baja',
+        }),
+      })
+    } catch {
+      // ignore
+    }
+    clearActiveSession()
+    await router.push('/acceso')
   }
 
   const selectedCard = cards[selectedIndex] || cards[0] || null
@@ -320,8 +355,18 @@ export default function TarjetasDirectoryPage() {
                   gap: '10px',
                 }}
               >
-                <div style={{ fontSize: '15px', color: '#0f172a' }}>
-                  ✅ {t.auth.loggedAs} <strong>{sessionUser.usuario}</strong> ({sessionUser.correo})
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                  <div style={{ fontSize: '15px', color: '#0f172a' }}>
+                    ✅ {t.auth.loggedAs} <strong>{sessionUser.usuario}</strong> ({sessionUser.correo})
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleSelfDeactivate}
+                    className="btn btn-secondary"
+                    style={{ padding: '6px 12px', fontSize: '12px', borderColor: '#fca5a5', color: '#b91c1c' }}
+                  >
+                    ⚠️ {lang === 'en' ? 'Deactivate My Account' : 'Darme de baja'}
+                  </button>
                 </div>
                 <div
                   style={{

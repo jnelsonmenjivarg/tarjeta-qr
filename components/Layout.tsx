@@ -17,10 +17,12 @@ export default function Layout({ title, description, children }: LayoutProps) {
   const router = useRouter()
   const [menuOpen, setMenuOpen] = useState(false)
   const [loggedUser, setLoggedUser] = useState<string | null>(null)
+  const [loggedRole, setLoggedRole] = useState<'admin' | 'usuario'>('usuario')
 
   const syncUser = () => {
     const active = getActiveSession()
     setLoggedUser(active?.usuario || null)
+    setLoggedRole(active?.rol === 'admin' ? 'admin' : 'usuario')
   }
 
   React.useEffect(() => {
@@ -215,7 +217,19 @@ export default function Layout({ title, description, children }: LayoutProps) {
                   marginLeft: '4px',
                 }}
               >
-                👤 {lang === 'en' ? 'User' : 'Usuario'}: {loggedUser}
+                👤 {lang === 'en' ? 'User' : 'Usuario'}: {loggedUser}{' '}
+                <span
+                  style={{
+                    fontSize: '10px',
+                    padding: '1px 6px',
+                    borderRadius: '999px',
+                    backgroundColor: loggedRole === 'admin' ? '#fef3c7' : '#ffffff',
+                    color: loggedRole === 'admin' ? '#92400e' : '#0369a1',
+                    marginLeft: '4px',
+                  }}
+                >
+                  {loggedRole === 'admin' ? 'ADMIN' : lang === 'en' ? 'USER' : 'USUARIO'}
+                </span>
               </Link>
             )}
           </nav>
