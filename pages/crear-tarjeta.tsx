@@ -1,14 +1,16 @@
 // pages/crear-tarjeta.tsx
 import React, { useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/router'
 import Layout from '../components/Layout'
 import TarjetaPerfil from '../components/TarjetaPerfil'
 import { useLanguage } from '../lib/i18n'
-import { getActiveSession } from '../lib/session'
+import { getActiveSession, saveLocalUserCard } from '../lib/session'
 import { PerfilData, PlantillaTarjeta, RedSocial } from '../lib/types'
 
 export default function CrearTarjetaPage() {
   const { lang, t } = useLanguage()
+  const router = useRouter()
   const [sessionUser, setSessionUser] = useState<{ usuario: string; correo: string } | null>(null)
   const [authChecked, setAuthChecked] = useState(false)
 
@@ -137,7 +139,31 @@ export default function CrearTarjetaPage() {
       if (!res.ok) {
         setErrorMsg(data.error || 'Error al guardar la tarjeta')
       } else {
+        const cleanedRedes = redes.filter((r) => r.plataforma.trim() && r.url.trim())
+        saveLocalUserCard(sessionUser.usuario, {
+          _id: data.id || data.slug,
+          slug: data.slug,
+          nombre,
+          profesion,
+          profesionEn,
+          empresa,
+          biografia,
+          biografiaEn,
+          correo,
+          telefono,
+          sitioWeb,
+          ubicacion,
+          fotoUrl,
+          urlQr,
+          plantilla,
+          colorAcento,
+          propietario: sessionUser.usuario,
+          propietarioCorreo: sessionUser.correo,
+          redesSociales: cleanedRedes,
+          origen: data.origen === 'mysql' ? 'mysql' : 'sanity',
+        })
         setSavedResult({ slug: data.slug, origen: data.origen })
+        await router.push('/tarjetas')
       }
     } catch {
       setErrorMsg('No se pudo conectar con el servidor.')

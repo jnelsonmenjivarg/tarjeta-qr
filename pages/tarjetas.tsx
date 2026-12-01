@@ -4,7 +4,11 @@ import Link from 'next/link'
 import Layout from '../components/Layout'
 import TarjetaPerfil from '../components/TarjetaPerfil'
 import { useLanguage } from '../lib/i18n'
-import { getActiveSession } from '../lib/session'
+import {
+  getActiveSession,
+  getLocalUserCards,
+  mergeUserCards,
+} from '../lib/session'
 import { PerfilData } from '../lib/types'
 
 interface SessionUser {
@@ -33,7 +37,10 @@ export default function TarjetasDirectoryPage() {
         return
       }
 
+      const localBackup = getLocalUserCards(parsedUser.usuario)
+      setCards(localBackup)
       setLoading(true)
+
       const params = new URLSearchParams({
         usuario: parsedUser.usuario || '',
         correo: parsedUser.correo || '',
@@ -42,10 +49,14 @@ export default function TarjetasDirectoryPage() {
       fetch(`/api/tarjetas?${params.toString()}`)
         .then((r) => r.json())
         .then((d) => {
-          setCards(Array.isArray(d.cards) ? d.cards : [])
+          const apiCards = Array.isArray(d.cards) ? d.cards : []
+          setCards(mergeUserCards(apiCards, localBackup))
           setLoading(false)
         })
-        .catch(() => setLoading(false))
+        .catch(() => {
+          setCards(localBackup)
+          setLoading(false)
+        })
     }
 
     loadForCurrentUser()
@@ -67,8 +78,8 @@ export default function TarjetasDirectoryPage() {
   const pageTitle = lang === 'en' ? 'My Digital Business Cards' : 'Mis Tarjetas Digitales'
   const pageSubtitle = sessionUser
     ? lang === 'en'
-      ? `Showing private cards created by ${sessionUser.usuario} (${sessionUser.correo}).`
-      : `Mostrando únicamente las tarjetas creadas por ${sessionUser.usuario} (${sessionUser.correo}).`
+      ? `User: ${sessionUser.usuario} (${sessionUser.correo}) • Total cards: ${cards.length}`
+      : `Usuario: ${sessionUser.usuario} (${sessionUser.correo}) • Total de tarjetas: ${cards.length}`
     : lang === 'en'
     ? 'Sign in to view and manage your own digital QR business cards.'
     : 'Inicia sesión para visualizar y gestionar únicamente tus propias tarjetas digitales QR.'
@@ -83,7 +94,7 @@ export default function TarjetasDirectoryPage() {
           </div>
           {sessionUser && (
             <Link href="/crear-tarjeta" className="btn btn-primary">
-              {t.directory.createNew}
+              ➕ {lang === 'en' ? 'Create Another Card' : 'Crear otra tarjeta'}
             </Link>
           )}
         </div>
@@ -104,34 +115,25 @@ export default function TarjetasDirectoryPage() {
           </div>
         ) : (
           <>
-            <input
-              className="input-field"
-              style={{ maxWidth: '420px', marginBottom: '28px' }}
-              placeholder={t.directory.searchPlaceholder}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
+            {cards.length > 0 && (
+              <input
+                className="input-field"
+                style={{ maxWidth: '420px', marginBottom: '28px' }}
+                placeholder={t.directory.searchPlaceholder}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            )}
 
-            {loading ? (
+            {loading && cards.length === 0 ? (
               <p>{t.card.loading}</p>
-            ) : filtered.length === 0 ? (
-              <div className="card-box" style={{ textAlign: 'center', padding: '28px' }}>
-                <p style={{ margin: '0 0 14px 0', color: '#475569' }}>
-                  {lang === 'en'
-                    ? 'You have not created any cards under this user account yet.'
-                    : 'Aún no has creado tarjetas con este usuario.'}
-                </p>
-                <Link href="/crear-tarjeta" className="btn btn-primary">
-                  {t.directory.createNew}
-                </Link>
-              </div>
             ) : (
-              <div className="grid-2" style={{ gap: '28px' }}>
+              <div className="grid-2" style={{ gap: '28px', alignItems: 'stretch' }}>
                 {filtered.map((card, i) => (
                   <div key={card._id || card.slug || i} className="card-box">
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                      <span style={{ fontSize: '12px', color: '#64748b', fontWeight: 600 }}>
-                        👤 {card.propietario || sessionUser?.usuario}
+                      <span style={{ fontSize: '12px', color: '#0369a1', fontWeight: 700 }}>
+                        🪪 #{i + 1} • {card.propietario || sessionUser?.usuario}
                       </span>
                       <span
                         style={{
@@ -149,6 +151,49 @@ export default function TarjetasDirectoryPage() {
                     <TarjetaPerfil perfil={card} showOpenLink />
                   </div>
                 ))}
+
+                {/* Tarjeta especial en el Grid para agregar más de 1 tarjeta fácilmente */}
+                <Link
+                  href="/crear-tarjeta"
+                  className="card-box"
+                  style={{
+                    textDecoration: 'none',
+                    border: '2px dashed #93c5fd',
+                    backgroundColor: '#f8fafc',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    minHeight: '320px',
+                    textAlign: 'center',
+                    gap: '12px',
+                  }}
+                >
+                  <div
+                    style={{
+                      width: '60px',
+                      height: '60px',
+                      borderRadius: '50%',
+                      backgroundColor: '#dbeafe',
+                      color: '#0284c7',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: '28px',
+                      fontWeight: 800,
+                    }}
+                  >
+                    +
+                  </div>
+                  <div style={{ fontSize: '18px', fontWeight: 700, color: '#0f172a' }}>
+                    {lang === 'en' ? 'Create New Digital Card' : 'Crear Nueva Tarjeta Digital'}
+                  </div>
+                  <div style={{ fontSize: '13px', color: '#475569', maxWidth: '280px' }}>
+                    {lang === 'en'
+                      ? 'You can create multiple bilingual QR cards under your account (e.g., personal, business, or consulting).'
+                      : 'Puedes crear todas las tarjetas bilingües QR que necesites en tu cuenta (personal, empresa o consultoría).'}
+                  </div>
+                </Link>
               </div>
             )}
           </>

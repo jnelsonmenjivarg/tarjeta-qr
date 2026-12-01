@@ -37,11 +37,13 @@ export default function Layout({ title, description, children }: LayoutProps) {
 
   const navLinks = [
     { href: '/', label: t.nav.home },
-    { href: '/tarjetas', label: t.nav.cards },
+    { href: '/tarjetas', label: loggedUser ? (lang === 'en' ? 'My Cards' : 'Mis Tarjetas') : t.nav.cards },
     { href: '/crear-tarjeta', label: t.nav.create, highlight: true },
     { href: '/blog', label: t.nav.blog },
     { href: '/contacto', label: t.nav.contact },
-    { href: '/acceso', label: loggedUser ? `👤 ${loggedUser}` : t.nav.auth },
+    loggedUser
+      ? { href: '/tarjetas', label: `👤 ${loggedUser}` }
+      : { href: '/acceso', label: t.nav.auth },
     { href: '/admin', label: t.nav.admin },
   ]
 
@@ -103,11 +105,11 @@ export default function Layout({ title, description, children }: LayoutProps) {
           </Link>
 
           <nav style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            {navLinks.map((item) => {
+            {navLinks.map((item, idx) => {
               const active = router.pathname === item.href
               return (
                 <Link
-                  key={item.href}
+                  key={`${item.href}-${idx}`}
                   href={item.href}
                   onClick={() => setMenuOpen(false)}
                   style={{
@@ -239,7 +241,7 @@ export default function Layout({ title, description, children }: LayoutProps) {
             <strong style={{ color: '#ffffff' }}>ConectaQR</strong> — {t.footer.rights}
           </div>
           <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
-            <Link href="/acceso" style={{ color: '#7dd3fc', textDecoration: 'none' }}>
+            <Link href={loggedUser ? '/tarjetas' : '/acceso'} style={{ color: '#7dd3fc', textDecoration: 'none' }}>
               {loggedUser ? `👤 ${loggedUser}` : `🔐 ${t.auth.loginTab}`}
             </Link>
             <Link href="/crear-tarjeta" style={{ color: '#7dd3fc', textDecoration: 'none' }}>

@@ -5,7 +5,7 @@ import Layout from '../components/Layout'
 import TarjetaPerfil from '../components/TarjetaPerfil'
 import ShareButtons from '../components/ShareButtons'
 import { useLanguage } from '../lib/i18n'
-import { getActiveSession } from '../lib/session'
+import { getActiveSession, getLocalUserCards, mergeUserCards } from '../lib/session'
 import { PerfilData } from '../lib/types'
 
 const DEMO_CARD: PerfilData = {
@@ -44,6 +44,7 @@ export default function HomePage() {
         return
       }
 
+      const localBackup = getLocalUserCards(savedUser.usuario || '')
       const params = new URLSearchParams({
         usuario: savedUser.usuario || '',
         correo: savedUser.correo || '',
@@ -52,8 +53,10 @@ export default function HomePage() {
       fetch(`/api/tarjetas?${params.toString()}`)
         .then((r) => r.json())
         .then((d) => {
-          if (Array.isArray(d.cards) && d.cards.length > 0) {
-            setFeatured(d.cards[0])
+          const apiCards = Array.isArray(d.cards) ? d.cards : []
+          const merged = mergeUserCards(apiCards, localBackup)
+          if (merged.length > 0) {
+            setFeatured(merged[0])
             setHasOwnCard(true)
           } else {
             setFeatured(DEMO_CARD)
@@ -61,8 +64,13 @@ export default function HomePage() {
           }
         })
         .catch(() => {
-          setFeatured(DEMO_CARD)
-          setHasOwnCard(false)
+          if (localBackup.length > 0) {
+            setFeatured(localBackup[0])
+            setHasOwnCard(true)
+          } else {
+            setFeatured(DEMO_CARD)
+            setHasOwnCard(false)
+          }
         })
     }
 

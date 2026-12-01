@@ -1,6 +1,9 @@
 // lib/session.ts
+import { PerfilData } from './types'
+
 export const SESSION_STORAGE_KEY = 'conectaqr_session_v2'
 export const LEGACY_STORAGE_KEY = 'conectaqr_user'
+const USER_CARDS_PREFIX = 'conectaqr_cards_'
 
 export interface ActiveSessionUser {
   id_usuario: number | string
@@ -61,4 +64,39 @@ export function clearActiveSession(): void {
       // ignore
     }
   }
+}
+
+export function getLocalUserCards(usuario: string): PerfilData[] {
+  if (typeof window === 'undefined' || !usuario) return []
+  try {
+    const raw = localStorage.getItem(`${USER_CARDS_PREFIX}${usuario.toLowerCase()}`)
+    return raw ? JSON.parse(raw) : []
+  } catch {
+    return []
+  }
+}
+
+export function saveLocalUserCard(usuario: string, card: PerfilData): void {
+  if (typeof window === 'undefined' || !usuario) return
+  try {
+    const existing = getLocalUserCards(usuario)
+    const filtered = existing.filter((c) => c.slug !== card.slug)
+    filtered.unshift(card)
+    localStorage.setItem(`${USER_CARDS_PREFIX}${usuario.toLowerCase()}`, JSON.stringify(filtered))
+  } catch {
+    // ignore
+  }
+}
+
+export function mergeUserCards(apiCards: PerfilData[], localCards: PerfilData[]): PerfilData[] {
+  const seen = new Set<string>()
+  const result: PerfilData[] = []
+  for (const c of [...apiCards, ...localCards]) {
+    const key = c.slug || c._id || `${c.nombre}-${c.profesion}`
+    if (!seen.has(key)) {
+      seen.add(key)
+      result.push(c)
+    }
+  }
+  return result
 }
