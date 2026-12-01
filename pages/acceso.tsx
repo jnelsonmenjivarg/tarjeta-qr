@@ -626,7 +626,7 @@ export default function AccesoPage() {
 
                     <div>
                       <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '4px' }}>
-                        {lang === 'en' ? 'Account Role' : 'Rol del usuario'}
+                        {lang === 'en' ? 'Role (2 options)' : 'Rol (2 opciones)'}
                       </label>
                       <select
                         className="input-field"
@@ -634,14 +634,10 @@ export default function AccesoPage() {
                         onChange={(e) => setSelectedRol(e.target.value as RolUsuario)}
                       >
                         <option value="usuario">
-                          {lang === 'en'
-                            ? 'Standard User (Sees only own account & history)'
-                            : 'Usuario Estándar (Solo ve su cuenta y su historial)'}
+                          {lang === 'en' ? 'User' : 'Usuario'}
                         </option>
                         <option value="admin">
-                          {lang === 'en'
-                            ? 'Administrator (Sees all users, forces deactivation & clears table)'
-                            : 'Administrador (Ve todos los usuarios, fuerza bajas y limpia tabla)'}
+                          {lang === 'en' ? 'Administrator' : 'Administrador'}
                         </option>
                       </select>
                     </div>

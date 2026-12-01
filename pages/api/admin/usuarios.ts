@@ -58,11 +58,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           })
         }
         const nuevoRol: RolUsuario = req.body?.rol === 'admin' ? 'admin' : 'usuario'
-        await pool.query('UPDATE wp_control_usuarios SET rol = ? WHERE id_usuario = ?', [
-          nuevoRol,
-          id,
-        ])
-        return res.status(200).json({ ok: true, rol: nuevoRol })
+        await pool.query(
+          'UPDATE wp_control_usuarios SET rol = ? WHERE id_usuario = ? OR LOWER(usuario) = LOWER(?)',
+          [nuevoRol, id || 0, targetUser]
+        )
+        const etiquetaRol = nuevoRol === 'admin' ? 'Administrador' : 'Usuario'
+        await pool.query(
+          `INSERT INTO wp_historial_logins (id_usuario, usuario, operacion, direccion_ip, fecha_acceso)
+           VALUES (?, ?, ?, ?, NOW())`,
+          [id || 0, targetUser || actorUsuario, `Cambio de rol a ${etiquetaRol}`, ip]
+        )
+        return res.status(200).json({ ok: true, rol: nuevoRol, ip })
       }
 
       const [rows] = await pool.query<any[]>(
@@ -158,8 +164,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             })
           }
           const nuevoRol: RolUsuario = req.body?.rol === 'admin' ? 'admin' : 'usuario'
-          await updateCloudUserRol(rawId, nuevoRol)
-          return res.status(200).json({ ok: true, rol: nuevoRol, origen: 'sanity' })
+          const targetUsuario = String(req.body?.targetUsuario || '')
+          await updateCloudUserRol(rawId || targetUsuario, nuevoRol)
+          const etiquetaRol = nuevoRol === 'admin' ? 'Administrador' : 'Usuario'
+          if (targetUsuario) {
+            await logCloudAccess(targetUsuario, ip, `Cambio de rol a ${etiquetaRol}`)
+          }
+          return res.status(200).json({ ok: true, rol: nuevoRol, ip, origen: 'sanity' })
         }
 
         const targetUsuario = String(req.body?.targetUsuario || '')

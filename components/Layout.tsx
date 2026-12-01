@@ -44,7 +44,18 @@ export default function Layout({ title, description, children }: LayoutProps) {
     { href: '/blog', label: t.nav.blog },
     { href: '/contacto', label: t.nav.contact },
     ...(!loggedUser ? [{ href: '/acceso', label: t.nav.auth }] : []),
-    { href: '/admin', label: t.nav.admin },
+    {
+      href: '/admin',
+      label: loggedUser
+        ? loggedRole === 'admin'
+          ? lang === 'en'
+            ? 'Users & Roles (Admin)'
+            : 'Usuarios y Roles (Admin)'
+          : lang === 'en'
+          ? 'My Account & History'
+          : 'Mi Cuenta e Historial'
+        : t.nav.admin,
+    },
   ]
 
   return (

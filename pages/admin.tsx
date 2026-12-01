@@ -46,6 +46,8 @@ export default function AdminMysqlPage() {
   const [errorMsg, setErrorMsg] = useState('')
   const [infoMsg, setInfoMsg] = useState('')
   const [loading, setLoading] = useState(true)
+  const [roleTargetUser, setRoleTargetUser] = useState('')
+  const [roleValue, setRoleValue] = useState<RolUsuario>('usuario')
 
   const mergeUsers = (apiUsers: UsuarioRow[], localUsers: UsuarioRow[]): UsuarioRow[] => {
     const seen = new Set<string>()
@@ -251,23 +253,51 @@ export default function AdminMysqlPage() {
 
   const handleChangeRole = async (target: UsuarioRow, newRole: RolUsuario) => {
     if (!isAdmin || !activeUser) return
+    setErrorMsg('')
+    setInfoMsg('')
     updateLocalUserRole(target.usuario, newRole)
+    let recordedIp = activeUser.ip || 'Web-Client'
     try {
-      await fetch('/api/admin/usuarios', {
+      const res = await fetch('/api/admin/usuarios', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'changeRole',
           id_usuario: target.id_usuario,
+          targetUsuario: target.usuario,
           rol: newRole,
           actorUsuario: activeUser.usuario,
           actorRol: activeUser.rol,
         }),
       })
+      const d = await res.json().catch(() => ({}))
+      if (d.ip) recordedIp = d.ip
     } catch {
       // ignore
     }
+    const labelRol = newRole === 'admin' ? 'Administrador' : 'Usuario'
+    saveLocalLoginRecord(target.usuario, recordedIp, `Cambio de rol a ${labelRol}`)
+    setInfoMsg(
+      lang === 'en'
+        ? `Role for "${target.usuario}" updated to ${newRole === 'admin' ? 'Administrator' : 'User'}.`
+        : `Rol de "${target.usuario}" actualizado a ${labelRol}.`
+    )
     loadData()
+  }
+
+  const handleAssignRoleForm = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!isAdmin) return
+    const target = usuarios.find(
+      (u) => u.usuario.toLowerCase() === roleTargetUser.toLowerCase()
+    )
+    if (!target) {
+      setErrorMsg(
+        lang === 'en' ? 'Select a valid user from the list.' : 'Selecciona un usuario de la lista.'
+      )
+      return
+    }
+    await handleChangeRole(target, roleValue)
   }
 
   const handleAdminClearAll = async () => {
@@ -390,6 +420,76 @@ export default function AdminMysqlPage() {
           </div>
         ) : (
           <>
+            {/* ── SECCIÓN EXCLUSIVA DEL ADMINISTRADOR: ADMINISTRACIÓN DE LOS 2 ROLES ── */}
+            {isAdmin && (
+              <div
+                className="card-box"
+                style={{
+                  marginBottom: '24px',
+                  border: '1px solid #fde68a',
+                  backgroundColor: '#fffbeb',
+                }}
+              >
+                <h2 style={{ margin: '0 0 6px 0', fontSize: '18px', color: '#92400e' }}>
+                  👑 {lang === 'en' ? 'Role Administration (2 System Roles)' : 'Administración de Roles del Sistema (Solo Administrador)'}
+                </h2>
+                <p style={{ margin: '0 0 14px 0', fontSize: '13px', color: '#78350f' }}>
+                  {lang === 'en'
+                    ? 'Available roles: 1) User (sees only own account & history, can only inactivate self)  •  2) Administrator (sees all users, manages roles, forces deactivation & clears table).'
+                    : 'Roles disponibles: 1) Usuario (solo ve su cuenta e historial y se inactiva a sí mismo)  •  2) Administrador (ve todos los usuarios, administra roles, fuerza bajas y limpia la tabla).'}
+                </p>
+
+                <form
+                  onSubmit={handleAssignRoleForm}
+                  style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'flex-end' }}
+                >
+                  <div style={{ flex: '1 1 220px' }}>
+                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, marginBottom: '4px', color: '#78350f' }}>
+                      {lang === 'en' ? 'Select User' : 'Seleccionar Usuario'}
+                    </label>
+                    <select
+                      className="input-field"
+                      required
+                      value={roleTargetUser}
+                      onChange={(e) => {
+                        const val = e.target.value
+                        setRoleTargetUser(val)
+                        const found = usuarios.find((u) => u.usuario === val)
+                        if (found) setRoleValue(found.rol === 'admin' ? 'admin' : 'usuario')
+                      }}
+                    >
+                      <option value="">
+                        {lang === 'en' ? '-- Choose user --' : '-- Elegir usuario --'}
+                      </option>
+                      {usuarios.map((u, idx) => (
+                        <option key={`${u.usuario}-${idx}`} value={u.usuario}>
+                          {u.usuario} ({u.correo}) — {u.rol === 'admin' ? 'Administrador' : 'Usuario'}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div style={{ flex: '1 1 200px' }}>
+                    <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, marginBottom: '4px', color: '#78350f' }}>
+                      {lang === 'en' ? 'Assign Role' : 'Asignar Rol'}
+                    </label>
+                    <select
+                      className="input-field"
+                      value={roleValue}
+                      onChange={(e) => setRoleValue(e.target.value as RolUsuario)}
+                    >
+                      <option value="usuario">{lang === 'en' ? 'User' : 'Usuario'}</option>
+                      <option value="admin">{lang === 'en' ? 'Administrator' : 'Administrador'}</option>
+                    </select>
+                  </div>
+
+                  <button type="submit" className="btn btn-primary" style={{ height: '42px' }}>
+                    💾 {lang === 'en' ? 'Save Role' : 'Guardar Rol'}
+                  </button>
+                </form>
+              </div>
+            )}
+
             {/* ── TABLA DE USUARIO(S) CON BOTÓN "INACTIVAR (DAR DE BAJA)" AL FINAL DEL REGISTRO ── */}
             <div className="card-box" style={{ marginBottom: '24px', overflowX: 'auto' }}>
               <h2 style={{ marginTop: 0, fontSize: '18px' }}>
