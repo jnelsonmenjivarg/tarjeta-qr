@@ -1,5 +1,6 @@
 // lib/cloudStore.ts
 import { client, getWriteClient } from './sanity.client'
+import { PerfilData } from './types'
 
 export interface CloudUsuario {
   _id: string
@@ -18,6 +19,42 @@ export interface CloudLogin {
   usuario: string
   direccion_ip: string
   fecha_acceso: string
+}
+
+declare global {
+  // eslint-disable-next-line no-var
+  var _memUsuarios: CloudUsuario[] | undefined
+  // eslint-disable-next-line no-var
+  var _memLogins: CloudLogin[] | undefined
+  // eslint-disable-next-line no-var
+  var _memCards: PerfilData[] | undefined
+  // eslint-disable-next-line no-var
+  var _memEstadoOverrides: Record<string, { estado: 'activo' | 'baja'; fecha_baja: string | null }> | undefined
+}
+
+function getMemUsuarios(): CloudUsuario[] {
+  if (!global._memUsuarios) global._memUsuarios = []
+  return global._memUsuarios
+}
+
+function getMemLogins(): CloudLogin[] {
+  if (!global._memLogins) global._memLogins = []
+  return global._memLogins
+}
+
+export function getMemCards(): PerfilData[] {
+  if (!global._memCards) global._memCards = []
+  return global._memCards
+}
+
+export function addMemCard(card: PerfilData): void {
+  const cards = getMemCards()
+  cards.unshift(card)
+}
+
+function getEstadoOverrides() {
+  if (!global._memEstadoOverrides) global._memEstadoOverrides = {}
+  return global._memEstadoOverrides
 }
 
 const DEMO_USERS: CloudUsuario[] = [
@@ -69,6 +106,10 @@ export async function fetchCloudAdminData(): Promise<{
   usuarios: CloudUsuario[]
   logins: CloudLogin[]
 }> {
+  const memUsers = getMemUsuarios()
+  const memLogs = getMemLogins()
+  const overrides = getEstadoOverrides()
+
   try {
     const rawUsers = await client.fetch(
       `*[_type == "controlUsuario"] | order(_createdAt desc) {
@@ -89,20 +130,36 @@ export async function fetchCloudAdminData(): Promise<{
       }`
     )
 
-    const usuarios: CloudUsuario[] =
+    const sanityUsers: CloudUsuario[] =
       Array.isArray(rawUsers) && rawUsers.length > 0
-        ? rawUsers.map((u: any, idx: number) => ({
-            _id: u._id,
-            id_usuario: u._id,
-            usuario: u.usuario,
-            correo: u.correo,
-            estado: u.estado === 'baja' ? 'baja' : 'activo',
-            fecha_alta: u.fecha_alta || new Date().toISOString(),
-            fecha_baja: u.fecha_baja || null,
-          }))
-        : DEMO_USERS
+        ? rawUsers.map((u: any) => {
+            const ov = overrides[String(u._id)]
+            return {
+              _id: u._id,
+              id_usuario: u._id,
+              usuario: u.usuario,
+              correo: u.correo,
+              estado: ov ? ov.estado : u.estado === 'baja' ? 'baja' : 'activo',
+              fecha_alta: u.fecha_alta || new Date().toISOString(),
+              fecha_baja: ov ? ov.fecha_baja : u.fecha_baja || null,
+            }
+          })
+        : DEMO_USERS.map((u) => {
+            const ov = overrides[String(u.id_usuario)]
+            return ov ? { ...u, estado: ov.estado, fecha_baja: ov.fecha_baja } : u
+          })
 
-    const logins: CloudLogin[] =
+    const combinedUsers = [
+      ...memUsers.map((u) => {
+        const ov = overrides[String(u.id_usuario)]
+        return ov ? { ...u, estado: ov.estado, fecha_baja: ov.fecha_baja } : u
+      }),
+      ...sanityUsers.filter(
+        (su) => !memUsers.some((mu) => mu.usuario.toLowerCase() === su.usuario.toLowerCase())
+      ),
+    ]
+
+    const baseLogins: CloudLogin[] =
       Array.isArray(rawLogins) && rawLogins.length > 0
         ? rawLogins.map((l: any, idx: number) => ({
             _id: l._id,
@@ -113,31 +170,50 @@ export async function fetchCloudAdminData(): Promise<{
           }))
         : DEMO_LOGINS
 
-    return { usuarios, logins }
+    const combinedLogins = [...memLogs, ...baseLogins].slice(0, 30)
+
+    return { usuarios: combinedUsers, logins: combinedLogins }
   } catch {
-    return { usuarios: DEMO_USERS, logins: DEMO_LOGINS }
+    return {
+      usuarios: [...memUsers, ...DEMO_USERS],
+      logins: [...memLogs, ...DEMO_LOGINS],
+    }
   }
 }
 
 export async function toggleCloudUserEstado(idUsuario: string): Promise<'activo' | 'baja' | null> {
   const writeClient = getWriteClient()
-  if (!writeClient) return null
+  if (writeClient) {
+    const doc = await client.fetch(
+      `*[_type == "controlUsuario" && _id == $id][0]{ _id, estado }`,
+      { id: idUsuario }
+    )
+    if (doc) {
+      const nuevoEstado = doc.estado === 'activo' ? 'baja' : 'activo'
+      await writeClient
+        .patch(doc._id)
+        .set({
+          estado: nuevoEstado,
+          fecha_baja: nuevoEstado === 'baja' ? new Date().toISOString() : null,
+        })
+        .commit()
+      return nuevoEstado
+    }
+  }
 
-  const doc = await client.fetch(
-    `*[_type == "controlUsuario" && _id == $id][0]{ _id, estado }`,
-    { id: idUsuario }
+  // Fallback in-memory toggle when SANITY_API_TOKEN is not configured
+  const { usuarios } = await fetchCloudAdminData()
+  const found = usuarios.find(
+    (u) => String(u.id_usuario) === idUsuario || String(u._id) === idUsuario
   )
-  if (!doc) return null
+  if (!found) return null
 
-  const nuevoEstado = doc.estado === 'activo' ? 'baja' : 'activo'
-  await writeClient
-    .patch(doc._id)
-    .set({
-      estado: nuevoEstado,
-      fecha_baja: nuevoEstado === 'baja' ? new Date().toISOString() : null,
-    })
-    .commit()
-
+  const nuevoEstado: 'activo' | 'baja' = found.estado === 'activo' ? 'baja' : 'activo'
+  const overrides = getEstadoOverrides()
+  overrides[String(found.id_usuario)] = {
+    estado: nuevoEstado,
+    fecha_baja: nuevoEstado === 'baja' ? new Date().toISOString() : null,
+  }
   return nuevoEstado
 }
 
@@ -147,22 +223,65 @@ export async function registerCloudUser(
   passwordHash: string,
   ip: string
 ) {
-  const existing = await client.fetch(
-    `*[_type == "controlUsuario" && (usuario == $usuario || correo == $correo)][0]{ _id }`,
-    { usuario, correo }
-  )
-  if (existing) {
+  const memUsers = getMemUsuarios()
+  if (
+    memUsers.some(
+      (u) =>
+        u.usuario.toLowerCase() === usuario.toLowerCase() ||
+        u.correo.toLowerCase() === correo.toLowerCase()
+    )
+  ) {
     return { conflict: true }
   }
 
-  const writeClient = getWriteClient()
-  if (!writeClient) {
-    return { error: 'Falta configurar SANITY_API_TOKEN en Vercel para registrar en la nube.' }
+  try {
+    const existing = await client.fetch(
+      `*[_type == "controlUsuario" && (usuario == $usuario || correo == $correo)][0]{ _id }`,
+      { usuario, correo }
+    )
+    if (existing) {
+      return { conflict: true }
+    }
+  } catch {
+    // ignore read error
   }
 
   const now = new Date().toISOString()
-  const created = await writeClient.create({
-    _type: 'controlUsuario',
+  const writeClient = getWriteClient()
+
+  if (writeClient) {
+    const created = await writeClient.create({
+      _type: 'controlUsuario',
+      usuario,
+      correo,
+      password_hash: passwordHash,
+      estado: 'activo',
+      fecha_alta: now,
+      fecha_baja: null,
+    })
+
+    await writeClient.create({
+      _type: 'historialLogin',
+      usuario,
+      direccion_ip: ip,
+      fecha_acceso: now,
+    })
+
+    return {
+      user: {
+        id_usuario: created._id,
+        usuario,
+        correo,
+        estado: 'activo' as const,
+      },
+    }
+  }
+
+  // Fallback runtime registration when SANITY_API_TOKEN is not set in Vercel
+  const memId = `cloud-${Date.now().toString(36)}`
+  memUsers.unshift({
+    _id: memId,
+    id_usuario: memId,
     usuario,
     correo,
     password_hash: passwordHash,
@@ -171,8 +290,10 @@ export async function registerCloudUser(
     fecha_baja: null,
   })
 
-  await writeClient.create({
-    _type: 'historialLogin',
+  const memLogs = getMemLogins()
+  memLogs.unshift({
+    _id: `log-${Date.now().toString(36)}`,
+    id_log: `L-${memLogs.length + 10}`,
     usuario,
     direccion_ip: ip,
     fecha_acceso: now,
@@ -180,7 +301,7 @@ export async function registerCloudUser(
 
   return {
     user: {
-      id_usuario: created._id,
+      id_usuario: memId,
       usuario,
       correo,
       estado: 'activo' as const,
@@ -189,7 +310,18 @@ export async function registerCloudUser(
 }
 
 export async function findCloudUserForLogin(usuarioOrCorreo: string) {
-  return client.fetch(
+  const lower = usuarioOrCorreo.toLowerCase()
+  const overrides = getEstadoOverrides()
+
+  const memFound = getMemUsuarios().find(
+    (u) => u.usuario.toLowerCase() === lower || u.correo.toLowerCase() === lower
+  )
+  if (memFound) {
+    const ov = overrides[String(memFound.id_usuario)]
+    return ov ? { ...memFound, estado: ov.estado } : memFound
+  }
+
+  const doc = await client.fetch(
     `*[_type == "controlUsuario" && (usuario == $u || correo == $u)][0]{
       _id,
       usuario,
@@ -199,16 +331,31 @@ export async function findCloudUserForLogin(usuarioOrCorreo: string) {
     }`,
     { u: usuarioOrCorreo }
   )
+  if (!doc) return null
+  const ov = overrides[String(doc._id)]
+  return ov ? { ...doc, estado: ov.estado } : doc
 }
 
 export async function logCloudAccess(usuario: string, ip: string) {
+  const now = new Date().toISOString()
   const writeClient = getWriteClient()
-  if (!writeClient) return
-  await writeClient.create({
-    _type: 'historialLogin',
+  if (writeClient) {
+    await writeClient.create({
+      _type: 'historialLogin',
+      usuario,
+      direccion_ip: ip,
+      fecha_acceso: now,
+    })
+    return
+  }
+
+  const memLogs = getMemLogins()
+  memLogs.unshift({
+    _id: `log-${Date.now().toString(36)}`,
+    id_log: `L-${memLogs.length + 10}`,
     usuario,
     direccion_ip: ip,
-    fecha_acceso: new Date().toISOString(),
+    fecha_acceso: now,
   })
 }
 

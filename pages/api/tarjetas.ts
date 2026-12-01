@@ -4,6 +4,7 @@ import { client, getWriteClient } from '../../lib/sanity.client'
 import { ALL_PERFILES_QUERY } from '../../lib/queries'
 import { ensureAppTables, getPool } from '../../lib/db'
 import { slugify } from '../../lib/auth'
+import { addMemCard, getMemCards } from '../../lib/cloudStore'
 import { PerfilData } from '../../lib/types'
 
 async function fetchAllCards(): Promise<PerfilData[]> {
@@ -60,7 +61,7 @@ async function fetchAllCards(): Promise<PerfilData[]> {
     console.error('MySQL fetch cards error:', err)
   }
 
-  return [...mysqlCards, ...sanityCards]
+  return [...getMemCards(), ...mysqlCards, ...sanityCards]
 }
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -140,38 +141,69 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       }
 
       // Fallback / Local persistence in MySQL tarjetas_qr when SANITY_API_TOKEN is not set
-      await ensureAppTables()
-      const pool = getPool()
-      const [result] = await pool.query<any>(
-        `INSERT INTO wp_tarjetas_locales
-          (slug, nombre, profesion, profesion_en, empresa, biografia, biografia_en, correo, telefono, sitio_web, ubicacion, foto_url, url_qr, plantilla, color_acento, redes_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          uniqueSlug,
+      try {
+        await ensureAppTables()
+        const pool = getPool()
+        const [result] = await pool.query<any>(
+          `INSERT INTO wp_tarjetas_locales
+            (slug, nombre, profesion, profesion_en, empresa, biografia, biografia_en, correo, telefono, sitio_web, ubicacion, foto_url, url_qr, plantilla, color_acento, redes_json)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            uniqueSlug,
+            nombre,
+            profesion,
+            (body.profesionEn || '').trim(),
+            (body.empresa || '').trim(),
+            (body.biografia || '').trim(),
+            (body.biografiaEn || '').trim(),
+            (body.correo || '').trim(),
+            (body.telefono || '').trim(),
+            (body.sitioWeb || '').trim(),
+            (body.ubicacion || '').trim(),
+            (body.fotoUrl || '').trim(),
+            (body.urlQr || '').trim(),
+            body.plantilla || 'moderna',
+            body.colorAcento || '#0284c7',
+            JSON.stringify(redes),
+          ]
+        )
+
+        return res.status(201).json({
+          ok: true,
+          origen: 'mysql',
+          slug: uniqueSlug,
+          id: result.insertId,
+        })
+      } catch {
+        // Cloud runtime fallback when neither SANITY_API_TOKEN nor MySQL is configured
+        const memId = `cloud-card-${Date.now().toString(36)}`
+        addMemCard({
+          _id: memId,
+          slug: uniqueSlug,
           nombre,
           profesion,
-          (body.profesionEn || '').trim(),
-          (body.empresa || '').trim(),
-          (body.biografia || '').trim(),
-          (body.biografiaEn || '').trim(),
-          (body.correo || '').trim(),
-          (body.telefono || '').trim(),
-          (body.sitioWeb || '').trim(),
-          (body.ubicacion || '').trim(),
-          (body.fotoUrl || '').trim(),
-          (body.urlQr || '').trim(),
-          body.plantilla || 'moderna',
-          body.colorAcento || '#0284c7',
-          JSON.stringify(redes),
-        ]
-      )
-
-      return res.status(201).json({
-        ok: true,
-        origen: 'mysql',
-        slug: uniqueSlug,
-        id: result.insertId,
-      })
+          profesionEn: (body.profesionEn || '').trim(),
+          empresa: (body.empresa || '').trim(),
+          biografia: (body.biografia || '').trim(),
+          biografiaEn: (body.biografiaEn || '').trim(),
+          correo: (body.correo || '').trim(),
+          telefono: (body.telefono || '').trim(),
+          sitioWeb: (body.sitioWeb || '').trim(),
+          ubicacion: (body.ubicacion || '').trim(),
+          fotoUrl: (body.fotoUrl || '').trim(),
+          urlQr: (body.urlQr || '').trim(),
+          plantilla: body.plantilla || 'moderna',
+          colorAcento: body.colorAcento || '#0284c7',
+          redesSociales: redes,
+          origen: 'sanity',
+        })
+        return res.status(201).json({
+          ok: true,
+          origen: 'cloud',
+          slug: uniqueSlug,
+          id: memId,
+        })
+      }
     } catch (err: any) {
       console.error('Error creating card:', err)
       return res.status(500).json({ error: err?.message || 'Error interno al guardar la tarjeta' })

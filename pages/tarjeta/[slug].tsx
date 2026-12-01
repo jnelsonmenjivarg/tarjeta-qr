@@ -8,6 +8,7 @@ import ShareButtons from '../../components/ShareButtons'
 import { client } from '../../lib/sanity.client'
 import { PERFIL_BY_SLUG_QUERY } from '../../lib/queries'
 import { ensureAppTables, getPool } from '../../lib/db'
+import { getMemCards } from '../../lib/cloudStore'
 import { useLanguage } from '../../lib/i18n'
 import { PerfilData } from '../../lib/types'
 
@@ -56,6 +57,12 @@ export default function TarjetaDetallePage({ perfil }: Props) {
 export const getServerSideProps: GetServerSideProps<Props> = async ({ params }) => {
   const slug = String(params?.slug || '')
   if (!slug) return { props: { perfil: null } }
+
+  // 0. Check runtime cloud cards first
+  const memCard = getMemCards().find((c) => c.slug === slug || c._id === slug)
+  if (memCard) {
+    return { props: { perfil: memCard } }
+  }
 
   // 1. Check MySQL wp_tarjetas_locales first
   try {
