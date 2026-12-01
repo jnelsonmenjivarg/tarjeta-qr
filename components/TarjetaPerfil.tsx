@@ -13,12 +13,14 @@ interface TarjetaPerfilProps {
   perfil?: PerfilData | null
   showOpenLink?: boolean
   sideBySide?: boolean
+  leftLang?: Lang
 }
 
 export default function TarjetaPerfil({
   perfil: propPerfil,
   showOpenLink = false,
   sideBySide = false,
+  leftLang = 'en',
 }: TarjetaPerfilProps) {
   const { lang, t } = useLanguage()
   const [fetchedPerfil, setFetchedPerfil] = useState<PerfilData | null>(null)
@@ -375,79 +377,56 @@ export default function TarjetaPerfil({
   if (sideBySide) {
     const shareTextEn = `Check out ${perfil.nombre}'s digital QR card on ConectaQR: ${shareableCardUrl}`
     const shareTextEs = `Mira la tarjeta digital QR de ${perfil.nombre} en ConectaQR: ${shareableCardUrl}`
+    const firstLang: Lang = leftLang
+    const secondLang: Lang = leftLang === 'en' ? 'es' : 'en'
+
+    const renderLangColumn = (colLang: Lang) => {
+      const isColEn = colLang === 'en'
+      const refToUse = isColEn ? tarjetaRefEn : tarjetaRefEs
+      const shareTxt = isColEn ? shareTextEn : shareTextEs
+
+      return (
+        <div key={colLang} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%' }}>
+          <div
+            style={{
+              fontWeight: 800,
+              fontSize: '13px',
+              color: '#0369a1',
+              marginBottom: '12px',
+              padding: '5px 14px',
+              borderRadius: '999px',
+              backgroundColor: '#e0f2fe',
+            }}
+          >
+            {isColEn ? '🇺🇸 English' : '🇸🇻 Español'}
+          </div>
+          <CardContent cardLang={colLang} cardRef={refToUse} />
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '8px', marginTop: '14px' }}>
+            <button type="button" onClick={() => descargarTarjeta(colLang)} className="btn btn-primary">
+              📥 {isColEn ? 'Download PNG (EN)' : 'Descargar PNG (ES)'}
+            </button>
+            <button type="button" onClick={() => descargarVCard(colLang)} className="btn btn-secondary">
+              📇 {isColEn ? 'Save vCard (EN)' : 'Guardar vCard (ES)'}
+            </button>
+            <a
+              href={`https://api.whatsapp.com/send?text=${encodeURIComponent(shareTxt)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn"
+              style={{ backgroundColor: '#16a34a', color: '#ffffff', textDecoration: 'none' }}
+            >
+              💬 {isColEn ? 'Share on WhatsApp' : 'Enviar por WhatsApp'}
+            </a>
+          </div>
+        </div>
+      )
+    }
 
     return (
       <div style={{ width: '100%' }}>
         <div className="grid-2" style={{ gap: '28px', alignItems: 'start' }}>
-          {/* IZQUIERDA: ENGLISH */}
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%' }}>
-            <div
-              style={{
-                fontWeight: 800,
-                fontSize: '14px',
-                color: '#0369a1',
-                marginBottom: '12px',
-                padding: '5px 14px',
-                borderRadius: '999px',
-                backgroundColor: '#e0f2fe',
-              }}
-            >
-              🇺🇸 English (Left)
-            </div>
-            <CardContent cardLang="en" cardRef={tarjetaRefEn} />
-            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '8px', marginTop: '14px' }}>
-              <button type="button" onClick={() => descargarTarjeta('en')} className="btn btn-primary">
-                📥 Download PNG (EN)
-              </button>
-              <button type="button" onClick={() => descargarVCard('en')} className="btn btn-secondary">
-                📇 Save vCard (EN)
-              </button>
-              <a
-                href={`https://api.whatsapp.com/send?text=${encodeURIComponent(shareTextEn)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn"
-                style={{ backgroundColor: '#16a34a', color: '#ffffff', textDecoration: 'none' }}
-              >
-                💬 Share on WhatsApp
-              </a>
-            </div>
-          </div>
-
-          {/* DERECHA: ESPAÑOL */}
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%' }}>
-            <div
-              style={{
-                fontWeight: 800,
-                fontSize: '14px',
-                color: '#0369a1',
-                marginBottom: '12px',
-                padding: '5px 14px',
-                borderRadius: '999px',
-                backgroundColor: '#e0f2fe',
-              }}
-            >
-              🇸🇻 Español (Derecha)
-            </div>
-            <CardContent cardLang="es" cardRef={tarjetaRefEs} />
-            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '8px', marginTop: '14px' }}>
-              <button type="button" onClick={() => descargarTarjeta('es')} className="btn btn-primary">
-                📥 Descargar PNG (ES)
-              </button>
-              <button type="button" onClick={() => descargarVCard('es')} className="btn btn-secondary">
-                📇 Guardar vCard (ES)
-              </button>
-              <a
-                href={`https://api.whatsapp.com/send?text=${encodeURIComponent(shareTextEs)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn"
-                style={{ backgroundColor: '#16a34a', color: '#ffffff', textDecoration: 'none' }}
-              >
-                💬 Enviar por WhatsApp
-              </a>
-            </div>
-          </div>
+          {renderLangColumn(firstLang)}
+          {renderLangColumn(secondLang)}
         </div>
 
         <div

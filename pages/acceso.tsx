@@ -9,8 +9,11 @@ import {
   clearActiveSession,
   getActiveSession,
   getLocalUserCards,
+  getLocalUsersDb,
   mergeUserCards,
   saveActiveSession,
+  saveLocalLoginRecord,
+  saveLocalUserRecord,
 } from '../lib/session'
 
 export default function AccesoPage() {
@@ -61,34 +64,132 @@ export default function AccesoPage() {
     setInfoMsg('')
     setLoading(true)
 
+    const cleanUser = usuario.trim()
+    const cleanEmail = correo.trim().toLowerCase()
+
     try {
-      const endpoint = mode === 'login' ? '/api/auth/login' : '/api/auth/register'
-      const payload = mode === 'login' ? { usuario, password } : { usuario, correo, password }
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      })
-      const data = await res.json()
-      if (!res.ok) {
-        setErrorMsg(data.error || 'Error')
-        setLoading(false)
-      } else if (mode === 'register') {
+      if (mode === 'register') {
+        const localExisting = getLocalUsersDb().find(
+          (u) =>
+            u.usuario.toLowerCase() === cleanUser.toLowerCase() ||
+            u.correo.toLowerCase() === cleanEmail
+        )
+        if (localExisting) {
+          setErrorMsg(
+            lang === 'en'
+              ? 'Username or email is already registered.'
+              : 'El usuario o correo ya se encuentra registrado.'
+          )
+          setLoading(false)
+          return
+        }
+
+        const res = await fetch('/api/auth/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ usuario: cleanUser, correo: cleanEmail, password }),
+        })
+        const data = await res.json()
+        if (!res.ok) {
+          setErrorMsg(data.error || 'Error')
+          setLoading(false)
+          return
+        }
+
+        const regUser = data.registered || {
+          id_usuario: `u-${Date.now().toString(36)}`,
+          usuario: cleanUser,
+          correo: cleanEmail,
+          estado: 'activo',
+        }
+
+        // Persist user permanently so Vercel serverless cold-starts never lose it
+        saveLocalUserRecord({
+          id_usuario: regUser.id_usuario,
+          usuario: regUser.usuario,
+          correo: regUser.correo,
+          passwordPlain: password,
+          estado: 'activo',
+          fecha_alta: new Date().toISOString(),
+          fecha_baja: null,
+        })
+
         setPassword('')
         setCorreo('')
         setMode('login')
         setLoading(false)
         setInfoMsg(
           lang === 'en'
-            ? `Account "${usuario}" registered! Now enter your password below to sign in.`
-            : `¡Usuario "${usuario}" registrado! Ingresa tu contraseña abajo para iniciar sesión.`
+            ? `Account "${cleanUser}" registered! Now enter your password below to sign in.`
+            : `¡Usuario "${cleanUser}" registrado! Ingresa tu contraseña abajo para iniciar sesión.`
         )
-      } else {
+        return
+      }
+
+      // MODE === LOGIN
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ usuario: cleanUser, password }),
+      })
+      const data = await res.json()
+
+      if (res.ok && data.user) {
+        saveLocalUserRecord({
+          id_usuario: data.user.id_usuario,
+          usuario: data.user.usuario,
+          correo: data.user.correo,
+          passwordPlain: password,
+          estado: 'activo',
+          fecha_alta: new Date().toISOString(),
+          fecha_baja: null,
+        })
+        saveLocalLoginRecord(data.user.usuario, data.ip || '127.0.0.1')
         const saved = saveActiveSession(data.user, data.ip)
         setActiveUser(saved)
         setPassword('')
         await routeAuthenticatedUser(data.user.usuario, data.user.correo)
+        return
       }
+
+      // Serverless cold-start fallback: check persistent local users DB
+      const localMatch = getLocalUsersDb().find(
+        (u) =>
+          u.usuario.toLowerCase() === cleanUser.toLowerCase() ||
+          u.correo.toLowerCase() === cleanUser.toLowerCase()
+      )
+
+      if (localMatch) {
+        if (localMatch.estado === 'baja') {
+          setErrorMsg(
+            lang === 'en'
+              ? 'This account is logically deactivated. Contact the administrator.'
+              : 'Esta cuenta se encuentra dada de baja lógica. Contacta al administrador.'
+          )
+          setLoading(false)
+          return
+        }
+        if (localMatch.passwordPlain && localMatch.passwordPlain === password) {
+          const fallbackIp = 'Web-Client'
+          saveLocalLoginRecord(localMatch.usuario, fallbackIp)
+          const saved = saveActiveSession(
+            {
+              id_usuario: localMatch.id_usuario,
+              usuario: localMatch.usuario,
+              correo: localMatch.correo,
+              estado: localMatch.estado,
+            },
+            fallbackIp
+          )
+          setActiveUser(saved)
+          setPassword('')
+          await routeAuthenticatedUser(localMatch.usuario, localMatch.correo)
+          return
+        }
+      }
+
+      setErrorMsg(data.error || (lang === 'en' ? 'Invalid credentials.' : 'Credenciales inválidas.'))
+      setLoading(false)
     } catch {
       setErrorMsg(
         lang === 'en'
@@ -116,7 +217,6 @@ export default function AccesoPage() {
         <p style={{ margin: '0 0 24px 0', color: '#475569', fontSize: '14px' }}>{t.auth.subtitle}</p>
 
         {activeUser ? (
-          /* Si ya está autenticado: SOLO muestra los datos de su sesión e IP (sin formulario de login abajo) */
           <div
             className="card-box"
             style={{
@@ -164,7 +264,6 @@ export default function AccesoPage() {
             </div>
           </div>
         ) : (
-          /* Si NO está autenticado: muestra el formulario limpio de Login / Registro */
           <div className="card-box">
             <div style={{ display: 'flex', gap: '8px', marginBottom: '20px' }}>
               <button

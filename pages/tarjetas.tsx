@@ -9,7 +9,7 @@ import {
   getLocalUserCards,
   mergeUserCards,
 } from '../lib/session'
-import { PerfilData } from '../lib/types'
+import { Lang, PerfilData } from '../lib/types'
 
 interface SessionUser {
   id_usuario: number | string
@@ -24,6 +24,7 @@ export default function TarjetasDirectoryPage() {
   const [authChecked, setAuthChecked] = useState(false)
   const [cards, setCards] = useState<PerfilData[]>([])
   const [selectedIndex, setSelectedIndex] = useState<number>(0)
+  const [leftLang, setLeftLang] = useState<Lang>('en')
   const [loading, setLoading] = useState(true)
   const detailRef = useRef<HTMLDivElement>(null)
 
@@ -77,6 +78,10 @@ export default function TarjetasDirectoryPage() {
     }
   }
 
+  const toggleLanguageOrder = () => {
+    setLeftLang((prev) => (prev === 'en' ? 'es' : 'en'))
+  }
+
   const selectedCard = cards[selectedIndex] || cards[0] || null
 
   const pageTitle = lang === 'en' ? 'My Digital Business Cards' : 'Mis Tarjetas Digitales'
@@ -97,15 +102,27 @@ export default function TarjetasDirectoryPage() {
   return (
     <Layout title={`${pageTitle} | ConectaQR`} description={pageSubtitle}>
       <div className="container" style={{ paddingTop: '36px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px', marginBottom: '20px' }}>
+        {/* Barra compacta superior SOBRE las tarjetas: Título + Botón orden ES/EN + Botón Crear Nueva Tarjeta */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '14px', marginBottom: '22px' }}>
           <div>
-            <h1 style={{ margin: '0 0 6px 0', fontSize: '30px' }}>{pageTitle}</h1>
-            <p style={{ margin: 0, color: '#475569' }}>{pageSubtitle}</p>
+            <h1 style={{ margin: '0 0 4px 0', fontSize: '28px' }}>{pageTitle}</h1>
+            <p style={{ margin: 0, color: '#475569', fontSize: '14px' }}>{pageSubtitle}</p>
           </div>
+
           {sessionUser && (
-            <Link href="/crear-tarjeta" className="btn btn-primary">
-              ➕ {lang === 'en' ? 'Create Another Card' : 'Crear otra tarjeta'}
-            </Link>
+            <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
+              <button
+                type="button"
+                onClick={toggleLanguageOrder}
+                className="btn btn-secondary"
+                title={lang === 'en' ? 'Swap card language order' : 'Invertir orden de idiomas en las tarjetas'}
+              >
+                ⇄ {leftLang === 'en' ? '🇺🇸 Inglés / 🇸🇻 Español' : '🇸🇻 Español / 🇺🇸 Inglés'}
+              </button>
+              <Link href="/crear-tarjeta" className="btn btn-primary">
+                ➕ {lang === 'en' ? 'Create New Digital Card' : 'Crear Nueva Tarjeta Digital'}
+              </Link>
+            </div>
           )}
         </div>
 
@@ -125,39 +142,6 @@ export default function TarjetasDirectoryPage() {
           </div>
         ) : (
           <>
-            {/* Datos de la sesión activa e IP registrada */}
-            {sessionUser && (
-              <div
-                className="card-box"
-                style={{
-                  marginBottom: '24px',
-                  border: '1px solid #bae6fd',
-                  backgroundColor: '#f0f9ff',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '10px',
-                }}
-              >
-                <div style={{ fontSize: '15px', color: '#0f172a' }}>
-                  ✅ {t.auth.loggedAs} <strong>{sessionUser.usuario}</strong> ({sessionUser.correo})
-                </div>
-                <div
-                  style={{
-                    padding: '9px 12px',
-                    backgroundColor: '#dcfce7',
-                    color: '#166534',
-                    borderRadius: '8px',
-                    fontSize: '13px',
-                    fontWeight: 600,
-                  }}
-                >
-                  {lang === 'en'
-                    ? `Signed in successfully as ${sessionUser.usuario}.${sessionUser.ip ? ` IP logged (${sessionUser.ip}).` : ''}`
-                    : `Sesión iniciada correctamente como ${sessionUser.usuario}.${sessionUser.ip ? ` IP registrada (${sessionUser.ip}).` : ''}`}
-                </div>
-              </div>
-            )}
-
             {loading && cards.length === 0 ? (
               <p>{t.card.loading}</p>
             ) : cards.length === 0 ? (
@@ -168,16 +152,16 @@ export default function TarjetasDirectoryPage() {
                     : 'Aún no tienes tarjetas creadas con este usuario.'}
                 </p>
                 <Link href="/crear-tarjeta" className="btn btn-primary">
-                  ➕ {lang === 'en' ? 'Create My First Card' : 'Crear mi primera tarjeta'}
+                  ➕ {lang === 'en' ? 'Create New Digital Card' : 'Crear Nueva Tarjeta Digital'}
                 </Link>
               </div>
             ) : (
               <>
-                {/* ── MAESTRO: Tabla / Lista de tarjetas del usuario ── */}
-                <div className="card-box" style={{ marginBottom: '28px', overflowX: 'auto' }}>
+                {/* ── 1. MAESTRO: Tabla / Lista compacta de tarjetas del usuario ── */}
+                <div className="card-box" style={{ marginBottom: '24px', overflowX: 'auto' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
-                    <h2 style={{ margin: 0, fontSize: '18px', color: '#0f172a' }}>
-                      📋 {lang === 'en' ? 'Your Cards List (Click a row to view design below)' : 'Listado de tus Tarjetas (Haz clic en una fila para ver su diseño abajo)'}
+                    <h2 style={{ margin: 0, fontSize: '17px', color: '#0f172a' }}>
+                      📋 {lang === 'en' ? 'Your Cards List (Click a row to load its design below)' : 'Listado de tus Tarjetas (Haz clic en cada línea para ver su diseño abajo)'}
                     </h2>
                     <span style={{ fontSize: '12px', color: '#64748b', fontWeight: 600 }}>
                       {lang === 'en' ? `${cards.length} card(s)` : `${cards.length} tarjeta(s)`}
@@ -210,31 +194,23 @@ export default function TarjetasDirectoryPage() {
                               transition: 'background-color 0.15s',
                             }}
                           >
-                            <td style={{ padding: '11px 12px', fontWeight: 700, color: '#0369a1' }}>
+                            <td style={{ padding: '10px 12px', fontWeight: 700, color: '#0369a1' }}>
                               #{idx + 1}
                             </td>
-                            <td style={{ padding: '11px 12px', fontWeight: 700, color: '#0f172a' }}>
+                            <td style={{ padding: '10px 12px', fontWeight: 700, color: '#0f172a' }}>
                               {card.nombre}
                             </td>
-                            <td style={{ padding: '11px 12px', color: '#334155' }}>
+                            <td style={{ padding: '10px 12px', color: '#334155' }}>
                               <div>{card.profesion}</div>
                               {card.profesionEn && (
                                 <div style={{ fontSize: '11.5px', color: '#64748b' }}>🇺🇸 {card.profesionEn}</div>
                               )}
                             </td>
-                            <td style={{ padding: '11px 12px', color: '#475569' }}>
+                            <td style={{ padding: '10px 12px', color: '#475569' }}>
                               {card.empresa || '—'}
                             </td>
-                            <td style={{ padding: '11px 12px' }}>
-                              <span
-                                style={{
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: '6px',
-                                  fontSize: '12px',
-                                  fontWeight: 600,
-                                }}
-                              >
+                            <td style={{ padding: '10px 12px' }}>
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 600 }}>
                                 <span
                                   style={{
                                     width: '10px',
@@ -247,7 +223,7 @@ export default function TarjetasDirectoryPage() {
                                 {templateLabel(card.plantilla)}
                               </span>
                             </td>
-                            <td style={{ padding: '11px 12px' }}>
+                            <td style={{ padding: '10px 12px' }}>
                               <span
                                 style={{
                                   fontSize: '11px',
@@ -261,7 +237,7 @@ export default function TarjetasDirectoryPage() {
                                 {card.origen === 'sanity' ? t.card.sourceSanity : t.card.sourceMysql}
                               </span>
                             </td>
-                            <td style={{ padding: '11px 12px', textAlign: 'right' }}>
+                            <td style={{ padding: '10px 12px', textAlign: 'right' }}>
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -287,9 +263,9 @@ export default function TarjetasDirectoryPage() {
                   </table>
                 </div>
 
-                {/* ── DETALLE: Diseño de la tarjeta seleccionada (Izquierda Inglés | Derecha Español) ── */}
+                {/* ── 2. DETALLE: Diseño de la tarjeta seleccionada con botón sobre las tarjetas para invertir Español / Inglés ── */}
                 {selectedCard && (
-                  <div ref={detailRef} className="card-box">
+                  <div ref={detailRef} className="card-box" style={{ marginBottom: '24px' }}>
                     <div
                       style={{
                         display: 'flex',
@@ -302,22 +278,66 @@ export default function TarjetasDirectoryPage() {
                         borderBottom: '1px solid #e2e8f0',
                       }}
                     >
-                      <div>
-                        <h2 style={{ margin: '0 0 4px 0', fontSize: '20px', color: '#0f172a' }}>
-                          🪪 {lang === 'en' ? `Selected Card #${selectedIndex + 1}:` : `Diseño de Tarjeta #${selectedIndex + 1}:`} {selectedCard.nombre}
-                        </h2>
-                        <div style={{ fontSize: '13px', color: '#64748b' }}>
-                          {lang === 'en'
-                            ? 'Left: English version  •  Right: Spanish version'
-                            : 'Izquierda: Versión en Inglés  •  Derecha: Versión en Español'}
-                        </div>
+                      <h2 style={{ margin: 0, fontSize: '19px', color: '#0f172a' }}>
+                        🪪 {lang === 'en' ? `Card Design #${selectedIndex + 1}:` : `Diseño de Tarjeta #${selectedIndex + 1}:`} {selectedCard.nombre}
+                      </h2>
+
+                      <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          onClick={toggleLanguageOrder}
+                          className="btn btn-secondary"
+                          style={{ padding: '6px 12px', fontSize: '12.5px' }}
+                        >
+                          ⇄ {leftLang === 'en' ? 'Español / Inglés' : 'Inglés / Español'}
+                        </button>
+                        <Link
+                          href="/crear-tarjeta"
+                          className="btn btn-primary"
+                          style={{ padding: '6px 12px', fontSize: '12.5px' }}
+                        >
+                          ➕ {lang === 'en' ? 'New Card' : 'Nueva Tarjeta'}
+                        </Link>
                       </div>
                     </div>
 
-                    <TarjetaPerfil perfil={selectedCard} showOpenLink sideBySide />
+                    <TarjetaPerfil perfil={selectedCard} showOpenLink sideBySide leftLang={leftLang} />
                   </div>
                 )}
               </>
+            )}
+
+            {/* ── 3. DESPUÉS DE LAS TARJETAS: Datos de la sesión activa e IP registrada ── */}
+            {sessionUser && (
+              <div
+                className="card-box"
+                style={{
+                  marginTop: '8px',
+                  border: '1px solid #bae6fd',
+                  backgroundColor: '#f0f9ff',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '10px',
+                }}
+              >
+                <div style={{ fontSize: '15px', color: '#0f172a' }}>
+                  ✅ {t.auth.loggedAs} <strong>{sessionUser.usuario}</strong> ({sessionUser.correo})
+                </div>
+                <div
+                  style={{
+                    padding: '9px 12px',
+                    backgroundColor: '#dcfce7',
+                    color: '#166534',
+                    borderRadius: '8px',
+                    fontSize: '13px',
+                    fontWeight: 600,
+                  }}
+                >
+                  {lang === 'en'
+                    ? `Signed in successfully as ${sessionUser.usuario}.${sessionUser.ip ? ` IP logged (${sessionUser.ip}).` : ''}`
+                    : `Sesión iniciada correctamente como ${sessionUser.usuario}.${sessionUser.ip ? ` IP registrada (${sessionUser.ip}).` : ''}`}
+                </div>
+              </div>
             )}
           </>
         )}
