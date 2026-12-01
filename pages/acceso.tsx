@@ -25,7 +25,6 @@ export default function AccesoPage() {
   const [usuario, setUsuario] = useState('')
   const [correo, setCorreo] = useState('')
   const [password, setPassword] = useState('')
-  const [selectedRol, setSelectedRol] = useState<RolUsuario>('usuario')
 
   // Activation flow states
   const [actEmail, setActEmail] = useState('')
@@ -126,7 +125,6 @@ export default function AccesoPage() {
             usuario: cleanUser,
             correo: cleanEmail,
             password,
-            rol: selectedRol,
           }),
         })
         const data = await res.json()
@@ -140,8 +138,8 @@ export default function AccesoPage() {
           return
         }
 
-        const assignedRole: RolUsuario =
-          selectedRol === 'admin' || data.registered?.rol === 'admin' ? 'admin' : 'usuario'
+        // Every newly registered user ALWAYS starts as 'usuario'
+        const assignedRole: RolUsuario = 'usuario'
 
         const regUser = data.registered || {
           id_usuario: `u-${Date.now().toString(36)}`,
@@ -169,8 +167,8 @@ export default function AccesoPage() {
         setLoading(false)
         setInfoMsg(
           lang === 'en'
-            ? `Account "${cleanUser}" (${assignedRole === 'admin' ? 'Administrator' : 'User'}) registered! Enter your password below to sign in.`
-            : `¡Usuario "${cleanUser}" (Rol: ${assignedRole === 'admin' ? 'Administrador' : 'Usuario'}) registrado! Ingresa tu contraseña abajo para iniciar sesión.`
+            ? `Account "${cleanUser}" (Role: User) registered! Enter your password below to sign in.`
+            : `¡Usuario "${cleanUser}" (Rol: Usuario) registrado! Ingresa tu contraseña abajo para iniciar sesión.`
         )
         return
       }
@@ -218,7 +216,11 @@ export default function AccesoPage() {
         const saved = saveActiveSession({ ...data.user, rol: finalRole }, data.ip)
         setActiveUser(saved)
         setPassword('')
-        await routeAuthenticatedUser(data.user.usuario, data.user.correo)
+        if (finalRole === 'admin') {
+          await router.push('/admin')
+        } else {
+          await routeAuthenticatedUser(data.user.usuario, data.user.correo)
+        }
         return
       }
 
@@ -237,7 +239,11 @@ export default function AccesoPage() {
         )
         setActiveUser(saved)
         setPassword('')
-        await routeAuthenticatedUser(localMatchPre.usuario, localMatchPre.correo)
+        if (localMatchPre.rol === 'admin') {
+          await router.push('/admin')
+        } else {
+          await routeAuthenticatedUser(localMatchPre.usuario, localMatchPre.correo)
+        }
         return
       }
 
@@ -609,39 +615,19 @@ export default function AccesoPage() {
                 </div>
 
                 {mode === 'register' && (
-                  <>
-                    <div>
-                      <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '4px' }}>
-                        {t.auth.email}
-                      </label>
-                      <input
-                        type="email"
-                        className="input-field"
-                        required
-                        autoComplete="off"
-                        value={correo}
-                        onChange={(e) => setCorreo(e.target.value)}
-                      />
-                    </div>
-
-                    <div>
-                      <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '4px' }}>
-                        {lang === 'en' ? 'Role (2 options)' : 'Rol (2 opciones)'}
-                      </label>
-                      <select
-                        className="input-field"
-                        value={selectedRol}
-                        onChange={(e) => setSelectedRol(e.target.value as RolUsuario)}
-                      >
-                        <option value="usuario">
-                          {lang === 'en' ? 'User' : 'Usuario'}
-                        </option>
-                        <option value="admin">
-                          {lang === 'en' ? 'Administrator' : 'Administrador'}
-                        </option>
-                      </select>
-                    </div>
-                  </>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '4px' }}>
+                      {t.auth.email}
+                    </label>
+                    <input
+                      type="email"
+                      className="input-field"
+                      required
+                      autoComplete="off"
+                      value={correo}
+                      onChange={(e) => setCorreo(e.target.value)}
+                    />
+                  </div>
                 )}
 
                 <div>
@@ -652,7 +638,7 @@ export default function AccesoPage() {
                     type="password"
                     className="input-field"
                     required
-                    minLength={6}
+                    minLength={mode === 'register' ? 6 : 1}
                     autoComplete="new-password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}

@@ -284,10 +284,7 @@ export async function registerCloudUser(
     // ignore
   }
 
-  const rol: RolUsuario =
-    requestedRol === 'admin' || totalExistingCount === 0 || lowerU === 'admin'
-      ? 'admin'
-      : 'usuario'
+  const rol: RolUsuario = requestedRol === 'admin' ? 'admin' : 'usuario'
 
   const now = new Date().toISOString()
   const writeClient = getWriteClient()
