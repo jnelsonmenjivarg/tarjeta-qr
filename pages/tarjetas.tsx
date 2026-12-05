@@ -233,7 +233,10 @@ export default function TarjetasDirectoryPage() {
                               #{idx + 1}
                             </td>
                             <td style={{ padding: '10px 12px', fontWeight: 700, color: '#0f172a' }}>
-                              {card.nombre}
+                              <div>{card.nombre}</div>
+                              {card.nombreEn && card.nombreEn.trim() !== card.nombre.trim() && (
+                                <div style={{ fontSize: '11.5px', fontWeight: 500, color: '#64748b' }}>🇺🇸 {card.nombreEn}</div>
+                              )}
                             </td>
                             <td style={{ padding: '10px 12px', color: '#334155' }}>
                               <div>{card.profesion}</div>

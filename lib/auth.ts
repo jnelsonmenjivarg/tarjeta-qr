@@ -87,3 +87,22 @@ export function verifyActivationToken(email: string, code: string, token: string
     .digest('hex')
   return sig === expectedSig
 }
+
+export function signPasswordResetToken(email: string, code: string, expiresAtMs: number): string {
+  const payload = `reset|${email.trim().toLowerCase()}|${code.trim()}|${expiresAtMs}`
+  const sig = crypto.createHmac('sha256', ACTIVATION_SECRET).update(payload).digest('hex')
+  return `${expiresAtMs}.${sig}`
+}
+
+export function verifyPasswordResetToken(email: string, code: string, token: string): boolean {
+  if (!token || !token.includes('.')) return false
+  const [expStr, sig] = token.split('.')
+  const exp = Number(expStr)
+  if (!exp || Date.now() > exp) return false
+  const expectedPayload = `reset|${email.trim().toLowerCase()}|${code.trim()}|${exp}`
+  const expectedSig = crypto
+    .createHmac('sha256', ACTIVATION_SECRET)
+    .update(expectedPayload)
+    .digest('hex')
+  return sig === expectedSig
+}

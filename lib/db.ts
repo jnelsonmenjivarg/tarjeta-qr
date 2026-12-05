@@ -83,6 +83,7 @@ export async function ensureAppTables(): Promise<void> {
       id_tarjeta INT AUTO_INCREMENT PRIMARY KEY,
       slug VARCHAR(120) NOT NULL UNIQUE,
       nombre VARCHAR(120) NOT NULL,
+      nombre_en VARCHAR(120) NULL,
       profesion VARCHAR(140) NOT NULL,
       profesion_en VARCHAR(140) NULL,
       empresa VARCHAR(140) NULL,
@@ -103,6 +104,11 @@ export async function ensureAppTables(): Promise<void> {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
   `)
 
+  try {
+    await pool.query(`ALTER TABLE wp_tarjetas_locales ADD COLUMN nombre_en VARCHAR(120) NULL`)
+  } catch {
+    // Column already exists
+  }
   try {
     await pool.query(`ALTER TABLE wp_tarjetas_locales ADD COLUMN propietario VARCHAR(100) NULL`)
   } catch {

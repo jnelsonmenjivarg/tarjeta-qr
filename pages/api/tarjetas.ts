@@ -40,6 +40,7 @@ async function fetchAllCards(): Promise<PerfilData[]> {
         _id: `mysql-${r.id_tarjeta}`,
         slug: r.slug,
         nombre: r.nombre,
+        nombreEn: r.nombre_en || '',
         profesion: r.profesion,
         profesionEn: r.profesion_en || '',
         empresa: r.empresa || '',
@@ -118,6 +119,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     try {
       const body = req.body as PerfilData
       const nombre = (body.nombre || '').trim()
+      const nombreEn = (body.nombreEn || '').trim() || nombre
       const profesion = (body.profesion || '').trim()
       const propietario = (body.propietario || '').trim()
       const propietarioCorreo = (body.propietarioCorreo || '').trim().toLowerCase()
@@ -161,6 +163,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         const doc = await writeClient.create({
           _type: 'perfil',
           nombre,
+          nombreEn,
           slug: { _type: 'slug', current: uniqueSlug },
           profesion,
           profesionEn: (body.profesionEn || '').trim(),
@@ -200,11 +203,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         const pool = getPool()
         const [result] = await pool.query<any>(
           `INSERT INTO wp_tarjetas_locales
-            (slug, nombre, profesion, profesion_en, empresa, biografia, biografia_en, correo, telefono, sitio_web, ubicacion, foto_url, url_qr, plantilla, color_acento, redes_json, propietario, propietario_correo)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            (slug, nombre, nombre_en, profesion, profesion_en, empresa, biografia, biografia_en, correo, telefono, sitio_web, ubicacion, foto_url, url_qr, plantilla, color_acento, redes_json, propietario, propietario_correo)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             uniqueSlug,
             nombre,
+            nombreEn,
             profesion,
             (body.profesionEn || '').trim(),
             (body.empresa || '').trim(),
@@ -237,6 +241,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           _id: memId,
           slug: uniqueSlug,
           nombre,
+          nombreEn,
           profesion,
           profesionEn: (body.profesionEn || '').trim(),
           empresa: (body.empresa || '').trim(),

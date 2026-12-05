@@ -19,8 +19,13 @@ interface Props {
 export default function TarjetaDetallePage({ perfil }: Props) {
   const { lang, t } = useLanguage()
 
+  const displayName = perfil
+    ? lang === 'en' && perfil.nombreEn?.trim()
+      ? perfil.nombreEn
+      : perfil.nombre
+    : ''
   const title = perfil
-    ? `${perfil.nombre} — ${lang === 'en' && perfil.profesionEn ? perfil.profesionEn : perfil.profesion} | ConectaQR`
+    ? `${displayName} — ${lang === 'en' && perfil.profesionEn ? perfil.profesionEn : perfil.profesion} | ConectaQR`
     : t.seo.cardsTitle
   const desc = perfil
     ? (lang === 'en' && perfil.biografiaEn ? perfil.biografiaEn : perfil.biografia) || t.seo.cardsDesc
@@ -44,7 +49,7 @@ export default function TarjetaDetallePage({ perfil }: Props) {
                 {t.home.shareTitle}
               </div>
               <div style={{ display: 'flex', justifyContent: 'center' }}>
-                <ShareButtons title={`${perfil.nombre} - ${perfil.profesion}`} />
+                <ShareButtons title={`${displayName} - ${lang === 'en' && perfil.profesionEn ? perfil.profesionEn : perfil.profesion}`} />
               </div>
             </div>
           </div>
@@ -86,6 +91,7 @@ export const getServerSideProps: GetServerSideProps<Props> = async ({ params }) 
             _id: `mysql-${r.id_tarjeta}`,
             slug: r.slug,
             nombre: r.nombre,
+            nombreEn: r.nombre_en || '',
             profesion: r.profesion,
             profesionEn: r.profesion_en || '',
             empresa: r.empresa || '',

@@ -15,13 +15,14 @@ import {
   saveActiveSession,
   saveLocalLoginRecord,
   saveLocalUserRecord,
+  updateLocalUserPassword,
   updateLocalUserStatus,
 } from '../lib/session'
 
 export default function AccesoPage() {
   const { lang, t } = useLanguage()
   const router = useRouter()
-  const [mode, setMode] = useState<'login' | 'register' | 'activate'>('login')
+  const [mode, setMode] = useState<'login' | 'register' | 'activate' | 'forgot'>('login')
   const [usuario, setUsuario] = useState('')
   const [correo, setCorreo] = useState('')
   const [password, setPassword] = useState('')
@@ -34,6 +35,14 @@ export default function AccesoPage() {
   const [codeSent, setCodeSent] = useState(false)
   const [previewEmailUrl, setPreviewEmailUrl] = useState('')
   const [demoCodeHint, setDemoCodeHint] = useState('')
+
+  // Forgot password flow states
+  const [forgotEmail, setForgotEmail] = useState('')
+  const [forgotCode, setForgotCode] = useState('')
+  const [forgotToken, setForgotToken] = useState('')
+  const [forgotNewPassword, setForgotNewPassword] = useState('')
+  const [forgotConfirmPassword, setForgotConfirmPassword] = useState('')
+  const [forgotCodeSent, setForgotCodeSent] = useState(false)
 
   const [activeUser, setActiveUser] = useState<ActiveSessionUser | null>(null)
   const [infoMsg, setInfoMsg] = useState('')
@@ -361,6 +370,152 @@ export default function AccesoPage() {
     }
   }
 
+  const openForgotPasswordMode = () => {
+    setMode('forgot')
+    setForgotCodeSent(false)
+    setForgotCode('')
+    setForgotToken('')
+    setForgotNewPassword('')
+    setForgotConfirmPassword('')
+    setPreviewEmailUrl('')
+    setDemoCodeHint('')
+    setErrorMsg('')
+    setInfoMsg('')
+    if (usuario.includes('@')) {
+      setForgotEmail(usuario.trim())
+    }
+  }
+
+  const handleSendResetCode = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setErrorMsg('')
+    setInfoMsg('')
+    setPreviewEmailUrl('')
+    setDemoCodeHint('')
+    setLoading(true)
+
+    const cleanMail = forgotEmail.trim().toLowerCase()
+    const localMatch = getLocalUsersDb().find((u) => u.correo.toLowerCase() === cleanMail)
+    if (localMatch && localMatch.estado === 'baja') {
+      setLoading(false)
+      switchToActivationWithEmail(localMatch.correo)
+      return
+    }
+
+    try {
+      const res = await fetch('/api/auth/forgot-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          correo: cleanMail,
+          usuario: localMatch?.usuario || '',
+          clientVerifiedEmail: Boolean(localMatch),
+        }),
+      })
+      const data = await res.json()
+      setLoading(false)
+
+      if (!res.ok) {
+        if (data.requiresActivation) {
+          switchToActivationWithEmail(data.correo || cleanMail, data.error)
+          return
+        }
+        setErrorMsg(data.error || (lang === 'en' ? 'Could not send reset code.' : 'No se pudo enviar el código de recuperación.'))
+        return
+      }
+
+      setForgotToken(data.resetToken)
+      setForgotCodeSent(true)
+      if (data.previewUrl) setPreviewEmailUrl(data.previewUrl)
+      if (data.demoCode) setDemoCodeHint(data.demoCode)
+
+      setInfoMsg(
+        lang === 'en'
+          ? `A 6-digit recovery code was sent to ${cleanMail}. Enter it below along with your new password.`
+          : `Se envió un código de recuperación de 6 dígitos al correo ${cleanMail}. Ingrésalo abajo junto con tu nueva contraseña.`
+      )
+    } catch {
+      setLoading(false)
+      setErrorMsg(
+        lang === 'en' ? 'Could not send recovery code.' : 'Error al enviar el código de recuperación.'
+      )
+    }
+  }
+
+  const handleConfirmPasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setErrorMsg('')
+    setInfoMsg('')
+
+    if (forgotNewPassword.length < 6) {
+      setErrorMsg(
+        lang === 'en'
+          ? 'New password must be at least 6 characters.'
+          : 'La nueva contraseña debe tener al menos 6 caracteres.'
+      )
+      return
+    }
+    if (forgotNewPassword !== forgotConfirmPassword) {
+      setErrorMsg(
+        lang === 'en' ? 'Passwords do not match.' : 'Las contraseñas no coinciden.'
+      )
+      return
+    }
+
+    setLoading(true)
+    const cleanMail = forgotEmail.trim().toLowerCase()
+    const localMatch = getLocalUsersDb().find((u) => u.correo.toLowerCase() === cleanMail)
+
+    try {
+      const res = await fetch('/api/auth/reset-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          correo: cleanMail,
+          usuario: localMatch?.usuario || '',
+          codigo: forgotCode.trim(),
+          resetToken: forgotToken,
+          newPassword: forgotNewPassword,
+        }),
+      })
+      const data = await res.json()
+      setLoading(false)
+
+      if (!res.ok) {
+        setErrorMsg(data.error || (lang === 'en' ? 'Invalid or expired code.' : 'Código inválido o expirado.'))
+        return
+      }
+
+      updateLocalUserPassword(cleanMail, forgotNewPassword)
+      if (data.usuario) {
+        updateLocalUserPassword(data.usuario, forgotNewPassword)
+      }
+      const resolvedName = localMatch?.usuario || data.usuario || cleanMail
+      saveLocalLoginRecord(resolvedName, data.ip || 'Web-Client', 'Recuperación de clave')
+
+      setUsuario(localMatch?.usuario || data.usuario || cleanMail)
+      setPassword('')
+      setForgotCodeSent(false)
+      setForgotCode('')
+      setForgotToken('')
+      setForgotNewPassword('')
+      setForgotConfirmPassword('')
+      setPreviewEmailUrl('')
+      setDemoCodeHint('')
+      setMode('login')
+      setInfoMsg(
+        lang === 'en'
+          ? 'Password updated successfully! You can now sign in with your new password.'
+          : '¡Contraseña restablecida con éxito! Ya puedes iniciar sesión con tu nueva clave.'
+      )
+    } catch {
+      setLoading(false)
+      setErrorMsg(
+        lang === 'en' ? 'Error resetting password.' : 'Error al restablecer la contraseña.'
+      )
+    }
+  }
+
   const handleLogout = () => {
     clearActiveSession()
     setActiveUser(null)
@@ -436,6 +591,8 @@ export default function AccesoPage() {
                 onClick={() => {
                   setMode('login')
                   setErrorMsg('')
+                  setPreviewEmailUrl('')
+                  setDemoCodeHint('')
                 }}
                 className={`btn ${mode === 'login' ? 'btn-primary' : 'btn-secondary'}`}
                 style={{ flex: 1, padding: '10px 12px', fontSize: '13px' }}
@@ -448,6 +605,8 @@ export default function AccesoPage() {
                   setMode('register')
                   setErrorMsg('')
                   setInfoMsg('')
+                  setPreviewEmailUrl('')
+                  setDemoCodeHint('')
                 }}
                 className={`btn ${mode === 'register' ? 'btn-primary' : 'btn-secondary'}`}
                 style={{ flex: 1, padding: '10px 12px', fontSize: '13px' }}
@@ -459,6 +618,8 @@ export default function AccesoPage() {
                 onClick={() => {
                   setMode('activate')
                   setErrorMsg('')
+                  setPreviewEmailUrl('')
+                  setDemoCodeHint('')
                 }}
                 className={`btn ${mode === 'activate' ? 'btn-primary' : 'btn-secondary'}`}
                 style={{ flex: 1, padding: '10px 12px', fontSize: '13px' }}
@@ -505,7 +666,134 @@ export default function AccesoPage() {
               </div>
             )}
 
-            {mode === 'activate' ? (
+            {mode === 'forgot' ? (
+              !forgotCodeSent ? (
+                <form onSubmit={handleSendResetCode} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                  <div style={{ fontWeight: 700, fontSize: '16px', color: '#0f172a' }}>
+                    🔒 {lang === 'en' ? 'Recover your password' : 'Recuperar contraseña'}
+                  </div>
+                  <p style={{ margin: 0, fontSize: '13.5px', color: '#475569' }}>
+                    {lang === 'en'
+                      ? 'Enter the email address associated with your account. We will send a 6-digit verification code so you can set a new password.'
+                      : 'Ingresa la cuenta de correo asociada a tu usuario. Te enviaremos un código de verificación de 6 dígitos para crear una nueva contraseña.'}
+                  </p>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '4px' }}>
+                      {lang === 'en' ? 'Registered Email Address' : 'Correo electrónico registrado'}
+                    </label>
+                    <input
+                      type="email"
+                      className="input-field"
+                      required
+                      placeholder="correo@ejemplo.com"
+                      value={forgotEmail}
+                      onChange={(e) => setForgotEmail(e.target.value)}
+                    />
+                  </div>
+
+                  {errorMsg && (
+                    <div style={{ padding: '10px', backgroundColor: '#fee2e2', color: '#991b1b', borderRadius: '8px', fontSize: '13px' }}>
+                      {errorMsg}
+                    </div>
+                  )}
+
+                  <button type="submit" disabled={loading} className="btn btn-primary">
+                    📨 {lang === 'en' ? 'Send recovery code to email' : 'Enviar código de recuperación al correo'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('login')
+                      setErrorMsg('')
+                      setInfoMsg('')
+                    }}
+                    className="btn btn-secondary"
+                  >
+                    ← {lang === 'en' ? 'Back to Sign In' : 'Volver a Iniciar Sesión'}
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={handleConfirmPasswordReset} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                  <div style={{ fontWeight: 700, fontSize: '16px', color: '#0f172a' }}>
+                    🔒 {lang === 'en' ? 'Set your new password' : 'Crear nueva contraseña'}
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '4px' }}>
+                      {lang === 'en' ? 'Account Email' : 'Cuenta de correo'}
+                    </label>
+                    <input type="email" className="input-field" value={forgotEmail} readOnly style={{ backgroundColor: '#f8fafc' }} />
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '4px' }}>
+                      {lang === 'en' ? '6-Digit Verification Code' : 'Código de verificación (6 dígitos)'}
+                    </label>
+                    <input
+                      className="input-field"
+                      required
+                      maxLength={6}
+                      placeholder="123456"
+                      value={forgotCode}
+                      onChange={(e) => setForgotCode(e.target.value)}
+                      style={{ letterSpacing: '4px', fontWeight: 700, fontSize: '16px' }}
+                    />
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '4px' }}>
+                      {lang === 'en' ? 'New Password (min. 6 characters)' : 'Nueva contraseña (mín. 6 caracteres)'}
+                    </label>
+                    <input
+                      type="password"
+                      className="input-field"
+                      required
+                      minLength={6}
+                      autoComplete="new-password"
+                      value={forgotNewPassword}
+                      onChange={(e) => setForgotNewPassword(e.target.value)}
+                    />
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '4px' }}>
+                      {lang === 'en' ? 'Confirm New Password' : 'Confirmar nueva contraseña'}
+                    </label>
+                    <input
+                      type="password"
+                      className="input-field"
+                      required
+                      minLength={6}
+                      autoComplete="new-password"
+                      value={forgotConfirmPassword}
+                      onChange={(e) => setForgotConfirmPassword(e.target.value)}
+                    />
+                  </div>
+
+                  {errorMsg && (
+                    <div style={{ padding: '10px', backgroundColor: '#fee2e2', color: '#991b1b', borderRadius: '8px', fontSize: '13px' }}>
+                      {errorMsg}
+                    </div>
+                  )}
+
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                    <button type="submit" disabled={loading} className="btn btn-primary" style={{ flex: 2 }}>
+                      ✅ {lang === 'en' ? 'Save New Password' : 'Guardar nueva contraseña'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setForgotCodeSent(false)
+                        setErrorMsg('')
+                      }}
+                      className="btn btn-secondary"
+                      style={{ flex: 1 }}
+                    >
+                      {lang === 'en' ? 'Resend' : 'Reenviar'}
+                    </button>
+                  </div>
+                </form>
+              )
+            ) : mode === 'activate' ? (
               !codeSent ? (
                 <form onSubmit={handleSendActivationCode} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
                   <p style={{ margin: 0, fontSize: '13.5px', color: '#475569' }}>
@@ -654,6 +942,27 @@ export default function AccesoPage() {
                 <button type="submit" disabled={loading} className="btn btn-primary">
                   {mode === 'login' ? t.auth.loginBtn : t.auth.registerBtn}
                 </button>
+
+                {mode === 'login' && (
+                  <div style={{ textAlign: 'center', paddingTop: '4px' }}>
+                    <button
+                      type="button"
+                      onClick={openForgotPasswordMode}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        padding: '4px 6px',
+                        color: '#0284c7',
+                        fontSize: '13px',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        textDecoration: 'underline',
+                      }}
+                    >
+                      🔒 {t.auth.forgotLink}
+                    </button>
+                  </div>
+                )}
               </form>
             )}
           </div>

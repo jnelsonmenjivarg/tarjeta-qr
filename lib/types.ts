@@ -13,6 +13,7 @@ export interface PerfilData {
   _id?: string
   slug?: string
   nombre: string
+  nombreEn?: string
   profesion: string
   profesionEn?: string
   empresa?: string

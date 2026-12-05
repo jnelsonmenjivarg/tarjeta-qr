@@ -15,6 +15,8 @@ export default function CrearTarjetaPage() {
   const [authChecked, setAuthChecked] = useState(false)
 
   const [nombre, setNombre] = useState('')
+  const [nombreEn, setNombreEn] = useState('')
+  const [nombreEnEdited, setNombreEnEdited] = useState(false)
   const [profesion, setProfesion] = useState('')
   const [profesionEn, setProfesionEn] = useState('')
   const [empresa, setEmpresa] = useState('')
@@ -74,9 +76,26 @@ export default function CrearTarjetaPage() {
     setRedes((prev) => prev.filter((_, i) => i !== index))
   }
 
+  const handleNombreChange = (val: string) => {
+    setNombre(val)
+    if (!nombreEnEdited) {
+      setNombreEn(val)
+    }
+  }
+
+  const handleNombreEnChange = (val: string) => {
+    setNombreEn(val)
+    if (val === nombre) {
+      setNombreEnEdited(false)
+    } else {
+      setNombreEnEdited(true)
+    }
+  }
+
   const previewPerfil: PerfilData = {
     slug: savedResult?.slug || 'vista-previa',
-    nombre: nombre || (lang === 'es' ? 'Tu Nombre Aquí' : 'Your Name Here'),
+    nombre: nombre || 'Tu Nombre Aquí',
+    nombreEn: nombreEn || (nombre ? nombre : 'Your Name Here'),
     profesion: profesion || 'Tu Profesión (ES)',
     profesionEn: profesionEn || 'Your Profession (EN)',
     empresa,
@@ -117,6 +136,7 @@ export default function CrearTarjetaPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           nombre,
+          nombreEn: nombreEn.trim() || nombre.trim(),
           profesion,
           profesionEn,
           empresa,
@@ -144,6 +164,7 @@ export default function CrearTarjetaPage() {
           _id: data.id || data.slug,
           slug: data.slug,
           nombre,
+          nombreEn: nombreEn.trim() || nombre.trim(),
           profesion,
           profesionEn,
           empresa,
@@ -226,7 +247,7 @@ export default function CrearTarjetaPage() {
                 className="input-field"
                 required
                 value={nombre}
-                onChange={(e) => setNombre(e.target.value)}
+                onChange={(e) => handleNombreChange(e.target.value)}
                 placeholder="Ej: Nelson Menjivar"
               />
             </div>
@@ -258,6 +279,40 @@ export default function CrearTarjetaPage() {
 
             <hr style={{ border: 'none', borderTop: '1px solid #e2e8f0', margin: '4px 0' }} />
             <h2 style={{ margin: 0, fontSize: '17px', color: '#0369a1' }}>{t.create.sectionEn}</h2>
+
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px', gap: '8px' }}>
+                <label style={{ display: 'block', fontSize: '13px', fontWeight: 600 }}>
+                  {t.create.fields.nombreEn}
+                </label>
+                {nombreEnEdited && nombre.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNombreEn(nombre)
+                      setNombreEnEdited(false)
+                    }}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      padding: 0,
+                      fontSize: '11.5px',
+                      color: '#0284c7',
+                      cursor: 'pointer',
+                      fontWeight: 600,
+                    }}
+                  >
+                    ↺ {lang === 'en' ? 'Sync from Spanish' : 'Sincronizar desde Español'}
+                  </button>
+                )}
+              </div>
+              <input
+                className="input-field"
+                value={nombreEn}
+                onChange={(e) => handleNombreEnChange(e.target.value)}
+                placeholder="e.g. Nelson Menjivar"
+              />
+            </div>
 
             <div>
               <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '4px' }}>

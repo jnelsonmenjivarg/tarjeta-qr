@@ -86,12 +86,17 @@ export default function TarjetaPerfil({
   const shareableCardUrl = cardSlug ? `${originUrl}/tarjeta/${cardSlug}` : originUrl
   const enlaceQR = perfil.urlQr?.trim() || shareableCardUrl
 
+  const getCardName = (cardLang: Lang) =>
+    cardLang === 'en'
+      ? perfil.nombreEn?.trim() || perfil.nombre?.trim() || 'Your Name Here'
+      : perfil.nombre?.trim() || 'Tu Nombre Aquí'
+
   const cleanPhone = (perfil.telefono || '').replace(/[^\d]/g, '')
   const directWhatsappUrl = cleanPhone ? `https://wa.me/${cleanPhone}` : ''
   const shareWhatsappText =
     activeTab === 'en'
-      ? `Check out ${perfil.nombre}'s digital QR card on ConectaQR: ${shareableCardUrl}`
-      : `Mira la tarjeta digital QR de ${perfil.nombre} en ConectaQR: ${shareableCardUrl}`
+      ? `Check out ${getCardName('en')}'s digital QR card on ConectaQR: ${shareableCardUrl}`
+      : `Mira la tarjeta digital QR de ${getCardName('es')} en ConectaQR: ${shareableCardUrl}`
   const shareWhatsappUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(shareWhatsappText)}`
 
   let avatarSrc: string | null = null
@@ -119,7 +124,7 @@ export default function TarjetaPerfil({
     try {
       const dataUrl = await toPng(ref.current, { cacheBust: true, pixelRatio: 2 })
       const link = document.createElement('a')
-      const safeName = (perfil.nombre || 'perfil').toLowerCase().replace(/\s+/g, '-')
+      const safeName = (getCardName(cardLang) || 'perfil').toLowerCase().replace(/\s+/g, '-')
       link.download = `tarjeta-${safeName}-${cardLang}.png`
       link.href = dataUrl
       link.click()
@@ -129,12 +134,13 @@ export default function TarjetaPerfil({
   }
 
   const descargarVCard = (cardLang: Lang) => {
+    const cardName = getCardName(cardLang)
     const prof = cardLang === 'en' && perfil.profesionEn?.trim() ? perfil.profesionEn : perfil.profesion || ''
     const bio = cardLang === 'en' && perfil.biografiaEn?.trim() ? perfil.biografiaEn : perfil.biografia || ''
     const lines = [
       'BEGIN:VCARD',
       'VERSION:3.0',
-      `FN:${perfil.nombre || ''}`,
+      `FN:${cardName || ''}`,
       perfil.empresa ? `ORG:${perfil.empresa}` : '',
       prof ? `TITLE:${prof}` : '',
       perfil.telefono ? `TEL;TYPE=CELL:${perfil.telefono}` : '',
@@ -149,7 +155,7 @@ export default function TarjetaPerfil({
     const blob = new Blob([lines], { type: 'text/vcard;charset=utf-8' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
-    const safeName = (perfil.nombre || 'contacto').toLowerCase().replace(/\s+/g, '-')
+    const safeName = (cardName || 'contacto').toLowerCase().replace(/\s+/g, '-')
     link.href = url
     link.download = `${safeName}-${cardLang}.vcf`
     link.click()
@@ -175,6 +181,7 @@ export default function TarjetaPerfil({
     cardRef: React.RefObject<HTMLDivElement>
   }) => {
     const isEn = cardLang === 'en'
+    const displayName = getCardName(cardLang)
     const profession = isEn && perfil.profesionEn?.trim() ? perfil.profesionEn : perfil.profesion || ''
     const biography = isEn && perfil.biografiaEn?.trim() ? perfil.biografiaEn : perfil.biografia || ''
     const flag = isEn ? '🇺🇸' : '🇸🇻'
@@ -236,7 +243,7 @@ export default function TarjetaPerfil({
           {avatarSrc ? (
             <img
               src={avatarSrc}
-              alt={perfil.nombre || 'Fotografía de perfil'}
+              alt={displayName || (isEn ? 'Profile photo' : 'Fotografía de perfil')}
               crossOrigin="anonymous"
               style={{
                 width: '100px', height: '100px', borderRadius: '50%',
@@ -255,13 +262,13 @@ export default function TarjetaPerfil({
                 border: `4px solid ${isDark ? '#1e293b' : '#ffffff'}`,
               }}
             >
-              {perfil.nombre ? perfil.nombre.charAt(0).toUpperCase() : 'U'}
+              {displayName ? displayName.charAt(0).toUpperCase() : 'U'}
             </div>
           )}
 
           {/* Nombre */}
           <h2 style={{ fontSize: '22px', color: isDark ? '#ffffff' : '#0f172a', margin: '12px 0 4px 0', fontWeight: 700 }}>
-            {perfil.nombre}
+            {displayName}
           </h2>
 
           {/* Profesión */}
@@ -375,8 +382,8 @@ export default function TarjetaPerfil({
   })
 
   if (sideBySide) {
-    const shareTextEn = `Check out ${perfil.nombre}'s digital QR card on ConectaQR: ${shareableCardUrl}`
-    const shareTextEs = `Mira la tarjeta digital QR de ${perfil.nombre} en ConectaQR: ${shareableCardUrl}`
+    const shareTextEn = `Check out ${getCardName('en')}'s digital QR card on ConectaQR: ${shareableCardUrl}`
+    const shareTextEs = `Mira la tarjeta digital QR de ${getCardName('es')} en ConectaQR: ${shareableCardUrl}`
     const firstLang: Lang = leftLang
     const secondLang: Lang = leftLang === 'en' ? 'es' : 'en'
 

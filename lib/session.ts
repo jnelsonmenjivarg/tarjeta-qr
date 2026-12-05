@@ -168,6 +168,32 @@ export function updateLocalUserStatus(
   }
 }
 
+export function updateLocalUserPassword(
+  idOrEmailOrUser: string | number,
+  newPasswordPlain: string
+): void {
+  if (typeof window === 'undefined' || !newPasswordPlain) return
+  try {
+    const q = String(idOrEmailOrUser).toLowerCase()
+    const list = getLocalUsersDb().map((u) => {
+      if (
+        String(u.id_usuario).toLowerCase() === q ||
+        u.usuario.toLowerCase() === q ||
+        u.correo.toLowerCase() === q
+      ) {
+        return {
+          ...u,
+          passwordPlain: newPasswordPlain,
+        }
+      }
+      return u
+    })
+    localStorage.setItem(LOCAL_USERS_DB_KEY, JSON.stringify(list))
+  } catch {
+    // ignore
+  }
+}
+
 export function updateLocalUserRole(idOrUser: string | number, nuevoRol: RolUsuario): void {
   if (typeof window === 'undefined') return
   try {

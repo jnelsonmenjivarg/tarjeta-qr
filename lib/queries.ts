@@ -3,6 +3,7 @@ export const PERFIL_FIELDS = `
   _id,
   "slug": slug.current,
   nombre,
+  nombreEn,
   profesion,
   profesionEn,
   empresa,

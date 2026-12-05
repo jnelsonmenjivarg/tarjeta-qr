@@ -84,6 +84,7 @@ export const TRANSLATIONS = {
       sectionContact: 'Contacto, Diseño y Redes',
       fields: {
         nombre: 'Nombre completo *',
+        nombreEn: 'Full name (English)',
         profesion: 'Profesión o cargo (Español) *',
         profesionEn: 'Profession or title (English)',
         empresa: 'Empresa / Institución',
@@ -152,6 +153,8 @@ export const TRANSLATIONS = {
       registerBtn: 'Crear cuenta en MySQL',
       loggedAs: 'Sesión activa como',
       logout: 'Cerrar sesión',
+      forgotLink: '¿Olvidaste tu contraseña? Recupérala con tu correo',
+      forgotTab: 'Recuperar clave',
     },
     admin: {
       title: 'Panel de Control de Usuarios e IPs (MySQL)',
@@ -249,6 +252,7 @@ export const TRANSLATIONS = {
       sectionContact: 'Contact, Style & Social Links',
       fields: {
         nombre: 'Full name *',
+        nombreEn: 'Full name (English)',
         profesion: 'Profession / title (Spanish) *',
         profesionEn: 'Profession or title (English)',
         empresa: 'Company / Organization',
@@ -317,6 +321,8 @@ export const TRANSLATIONS = {
       registerBtn: 'Create MySQL account',
       loggedAs: 'Signed in as',
       logout: 'Sign out',
+      forgotLink: 'Forgot your password? Recover via email',
+      forgotTab: 'Reset password',
     },
     admin: {
       title: 'MySQL Users & IP Audit Panel',

@@ -34,7 +34,15 @@ declare global {
   var _memCards: PerfilData[] | undefined
   // eslint-disable-next-line no-var
   var _memEstadoOverrides:
-    | Record<string, { estado?: 'activo' | 'baja'; fecha_baja?: string | null; rol?: RolUsuario }>
+    | Record<
+        string,
+        {
+          estado?: 'activo' | 'baja'
+          fecha_baja?: string | null
+          rol?: RolUsuario
+          password_hash?: string
+        }
+      >
     | undefined
 }
 
@@ -210,8 +218,57 @@ export async function setCloudUserEstado(
     ...overrides[String(found.id_usuario)],
     estado: nuevoEstado,
     fecha_baja: nuevoEstado === 'baja' ? new Date().toISOString() : null,
+    ...(newPasswordHash ? { password_hash: newPasswordHash } : {}),
   }
   return nuevoEstado
+}
+
+export async function updateCloudUserPassword(
+  emailOrUser: string,
+  newPasswordHash: string
+): Promise<boolean> {
+  const lower = emailOrUser.trim().toLowerCase()
+  let updated = false
+
+  const writeClient = getWriteClient()
+  if (writeClient) {
+    try {
+      const doc = await client.fetch(
+        `*[_type == "controlUsuario" && (lower(correo) == $lower || lower(usuario) == $lower)][0]{ _id }`,
+        { lower }
+      )
+      if (doc) {
+        await writeClient.patch(doc._id).set({ password_hash: newPasswordHash }).commit()
+        updated = true
+      }
+    } catch {
+      // fallback to memory overrides below
+    }
+  }
+
+  const memUsers = getMemUsuarios()
+  const idx = memUsers.findIndex(
+    (u) => u.correo.toLowerCase() === lower || u.usuario.toLowerCase() === lower
+  )
+  if (idx >= 0) {
+    memUsers[idx].password_hash = newPasswordHash
+    updated = true
+  }
+
+  const { usuarios } = await fetchCloudAdminData()
+  const found = usuarios.find(
+    (u) => u.correo.toLowerCase() === lower || u.usuario.toLowerCase() === lower
+  )
+  if (found) {
+    const overrides = getEstadoOverrides()
+    overrides[String(found.id_usuario)] = {
+      ...overrides[String(found.id_usuario)],
+      password_hash: newPasswordHash,
+    }
+    updated = true
+  }
+
+  return updated
 }
 
 export async function updateCloudUserRol(
@@ -351,6 +408,7 @@ export async function findCloudUserForLogin(usuarioOrCorreo: string) {
     const ov = overrides[String(memFound.id_usuario)]
     return {
       ...memFound,
+      password_hash: ov?.password_hash || memFound.password_hash,
       rol: ov?.rol || memFound.rol || 'usuario',
       estado: ov?.estado || memFound.estado,
     }
@@ -371,6 +429,7 @@ export async function findCloudUserForLogin(usuarioOrCorreo: string) {
   const ov = overrides[String(doc._id)]
   return {
     ...doc,
+    password_hash: ov?.password_hash || doc.password_hash,
     rol: ov?.rol || (doc.rol === 'admin' ? 'admin' : 'usuario'),
     estado: ov?.estado || doc.estado,
   }

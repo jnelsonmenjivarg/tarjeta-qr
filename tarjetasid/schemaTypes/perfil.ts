@@ -13,6 +13,11 @@ export const perfilSchema = defineType({
       validation: (Rule) => Rule.required().error('El nombre es obligatorio.'),
     }),
     defineField({
+      name: 'nombreEn',
+      title: 'Full Name (English)',
+      type: 'string',
+    }),
+    defineField({
       name: 'slug',
       title: 'Slug (URL amigable)',
       type: 'slug',

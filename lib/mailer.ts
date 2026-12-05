@@ -6,27 +6,15 @@ export interface SendActivationEmailResult {
   previewUrl?: string
 }
 
-export async function sendActivationCodeEmail(
+async function sendTransactionalEmail(
   toEmail: string,
-  usuario: string,
-  code: string
+  subject: string,
+  html: string
 ): Promise<SendActivationEmailResult> {
   const smtpHost = process.env.SMTP_HOST
   const smtpPort = Number(process.env.SMTP_PORT || 587)
   const smtpUser = process.env.SMTP_USER
   const smtpPass = process.env.SMTP_PASS
-
-  const html = `
-    <div style="font-family: Segoe UI, Arial, sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 14px;">
-      <h2 style="color: #0f172a; margin-top: 0;">Reactivación de cuenta — ConectaQR</h2>
-      <p style="color: #334155; font-size: 14px;">Hola <strong>${usuario}</strong>,</p>
-      <p style="color: #334155; font-size: 14px;">Recibimos una solicitud para reactivar tu cuenta vinculada al correo <strong>${toEmail}</strong>. Ingresa el siguiente código de verificación de 6 dígitos en el formulario de activación:</p>
-      <div style="margin: 20px 0; padding: 16px; background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 10px; text-align: center; font-size: 28px; font-weight: 800; letter-spacing: 6px; color: #0369a1;">
-        ${code}
-      </div>
-      <p style="color: #64748b; font-size: 12px;">Este código tiene validez de 15 minutos.</p>
-    </div>
-  `
 
   // 1. Real SMTP if configured
   if (smtpHost && smtpUser && smtpPass) {
@@ -40,7 +28,7 @@ export async function sendActivationCodeEmail(
     await transporter.sendMail({
       from: `"ConectaQR Seguridad" <${smtpUser}>`,
       to: toEmail,
-      subject: `Código de activación ConectaQR: ${code}`,
+      subject,
       html,
     })
 
@@ -63,7 +51,7 @@ export async function sendActivationCodeEmail(
     const info = await transporter.sendMail({
       from: '"ConectaQR Seguridad" <no-reply@conectaqr.app>',
       to: toEmail,
-      subject: `Código de activación ConectaQR: ${code}`,
+      subject,
       html,
     })
 
@@ -75,4 +63,44 @@ export async function sendActivationCodeEmail(
   } catch {
     return { sentViaSmtp: false }
   }
+}
+
+export async function sendActivationCodeEmail(
+  toEmail: string,
+  usuario: string,
+  code: string
+): Promise<SendActivationEmailResult> {
+  const html = `
+    <div style="font-family: Segoe UI, Arial, sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 14px;">
+      <h2 style="color: #0f172a; margin-top: 0;">Reactivación de cuenta — ConectaQR</h2>
+      <p style="color: #334155; font-size: 14px;">Hola <strong>${usuario}</strong>,</p>
+      <p style="color: #334155; font-size: 14px;">Recibimos una solicitud para reactivar tu cuenta vinculada al correo <strong>${toEmail}</strong>. Ingresa el siguiente código de verificación de 6 dígitos en el formulario de activación:</p>
+      <div style="margin: 20px 0; padding: 16px; background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 10px; text-align: center; font-size: 28px; font-weight: 800; letter-spacing: 6px; color: #0369a1;">
+        ${code}
+      </div>
+      <p style="color: #64748b; font-size: 12px;">Este código tiene validez de 15 minutos.</p>
+    </div>
+  `
+
+  return sendTransactionalEmail(toEmail, `Código de activación ConectaQR: ${code}`, html)
+}
+
+export async function sendPasswordResetCodeEmail(
+  toEmail: string,
+  usuario: string,
+  code: string
+): Promise<SendActivationEmailResult> {
+  const html = `
+    <div style="font-family: Segoe UI, Arial, sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 14px;">
+      <h2 style="color: #0f172a; margin-top: 0;">Recuperación de contraseña — ConectaQR</h2>
+      <p style="color: #334155; font-size: 14px;">Hola <strong>${usuario}</strong>,</p>
+      <p style="color: #334155; font-size: 14px;">Recibimos una solicitud para restablecer la contraseña de tu cuenta vinculada al correo <strong>${toEmail}</strong>. Ingresa el siguiente código de verificación de 6 dígitos para crear una nueva contraseña:</p>
+      <div style="margin: 20px 0; padding: 16px; background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 10px; text-align: center; font-size: 28px; font-weight: 800; letter-spacing: 6px; color: #0369a1;">
+        ${code}
+      </div>
+      <p style="color: #64748b; font-size: 12px;">Este código expira en 15 minutos. Si no solicitaste este cambio, puedes ignorar este mensaje.</p>
+    </div>
+  `
+
+  return sendTransactionalEmail(toEmail, `Recupera tu contraseña en ConectaQR: ${code}`, html)
 }
