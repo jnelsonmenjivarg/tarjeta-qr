@@ -276,14 +276,20 @@ export function saveLocalUserCard(usuario: string, card: PerfilData): void {
 }
 
 export function mergeUserCards(apiCards: PerfilData[], localCards: PerfilData[]): PerfilData[] {
-  const seen = new Set<string>()
-  const result: PerfilData[] = []
-  for (const c of [...apiCards, ...localCards]) {
-    const key = c.slug || c._id || `${c.nombre}-${c.profesion}`
-    if (!seen.has(key)) {
-      seen.add(key)
-      result.push(c)
+  const map = new Map<string, PerfilData>()
+  const keyOf = (c: PerfilData) => (c.slug || c._id || `${c.nombre}-${c.profesion}`).toLowerCase()
+
+  for (const c of apiCards) {
+    map.set(keyOf(c), c)
+  }
+  for (const lc of localCards) {
+    const k = keyOf(lc)
+    const existing = map.get(k)
+    if (!existing) {
+      map.set(k, lc)
+    } else if (lc.updatedAt && (!existing.updatedAt || lc.updatedAt >= existing.updatedAt)) {
+      map.set(k, { ...existing, ...lc })
     }
   }
-  return result
+  return Array.from(map.values())
 }

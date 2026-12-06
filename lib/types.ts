@@ -33,6 +33,7 @@ export interface PerfilData {
   propietario?: string
   propietarioCorreo?: string
   origen?: 'sanity' | 'mysql'
+  updatedAt?: number
 }
 
 export interface ArticuloData {

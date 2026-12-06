@@ -30,7 +30,7 @@ export default function TarjetasDirectoryPage() {
   const [authChecked, setAuthChecked] = useState(false)
   const [cards, setCards] = useState<PerfilData[]>([])
   const [selectedIndex, setSelectedIndex] = useState<number>(0)
-  const [leftLang, setLeftLang] = useState<Lang>('en')
+  const [leftLang, setLeftLang] = useState<Lang>('es')
   const [loading, setLoading] = useState(true)
   const detailRef = useRef<HTMLDivElement>(null)
 
@@ -275,24 +275,36 @@ export default function TarjetasDirectoryPage() {
                                 {card.origen === 'sanity' ? t.card.sourceSanity : t.card.sourceMysql}
                               </span>
                             </td>
-                            <td style={{ padding: '10px 12px', textAlign: 'right' }}>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  handleSelectRow(idx)
-                                }}
-                                className={`btn ${isSelected ? 'btn-primary' : 'btn-secondary'}`}
-                                style={{ padding: '5px 12px', fontSize: '12px' }}
-                              >
-                                {isSelected
-                                  ? lang === 'en'
-                                    ? '✓ Selected'
-                                    : '✓ Seleccionada'
-                                  : lang === 'en'
-                                  ? 'Select'
-                                  : 'Seleccionar'}
-                              </button>
+                            <td style={{ padding: '10px 12px', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                              <div style={{ display: 'inline-flex', gap: '6px', alignItems: 'center' }}>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    handleSelectRow(idx)
+                                  }}
+                                  className={`btn ${isSelected ? 'btn-primary' : 'btn-secondary'}`}
+                                  style={{ padding: '5px 12px', fontSize: '12px' }}
+                                >
+                                  {isSelected
+                                    ? lang === 'en'
+                                      ? '✓ Selected'
+                                      : '✓ Seleccionada'
+                                    : lang === 'en'
+                                    ? 'Select'
+                                    : 'Seleccionar'}
+                                </button>
+                                {(card.slug || card._id) && (
+                                  <Link
+                                    href={`/crear-tarjeta?editar=${encodeURIComponent(card.slug || card._id || '')}`}
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="btn btn-secondary"
+                                    style={{ padding: '5px 11px', fontSize: '12px', textDecoration: 'none' }}
+                                  >
+                                    ✏️ {lang === 'en' ? 'Edit' : 'Modificar'}
+                                  </Link>
+                                )}
+                              </div>
                             </td>
                           </tr>
                         )
@@ -321,18 +333,27 @@ export default function TarjetasDirectoryPage() {
                       </h2>
 
                       <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                        {(selectedCard.slug || selectedCard._id) && (
+                          <Link
+                            href={`/crear-tarjeta?editar=${encodeURIComponent(selectedCard.slug || selectedCard._id || '')}`}
+                            className="btn btn-primary"
+                            style={{ padding: '6px 12px', fontSize: '12.5px', textDecoration: 'none' }}
+                          >
+                            ✏️ {lang === 'en' ? 'Edit Card' : 'Modificar Tarjeta'}
+                          </Link>
+                        )}
                         <button
                           type="button"
                           onClick={toggleLanguageOrder}
                           className="btn btn-secondary"
                           style={{ padding: '6px 12px', fontSize: '12.5px' }}
                         >
-                          ⇄ {leftLang === 'en' ? 'Español / Inglés' : 'Inglés / Español'}
+                          ⇄ {leftLang === 'es' ? '🇸🇻 Español / 🇺🇸 Inglés' : '🇺🇸 Inglés / 🇸🇻 Español'}
                         </button>
                         <Link
                           href="/crear-tarjeta"
-                          className="btn btn-primary"
-                          style={{ padding: '6px 12px', fontSize: '12.5px' }}
+                          className="btn btn-secondary"
+                          style={{ padding: '6px 12px', fontSize: '12.5px', textDecoration: 'none' }}
                         >
                           ➕ {lang === 'en' ? 'New Card' : 'Nueva Tarjeta'}
                         </Link>

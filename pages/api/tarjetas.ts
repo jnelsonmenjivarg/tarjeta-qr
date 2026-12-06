@@ -4,8 +4,9 @@ import { client, getWriteClient } from '../../lib/sanity.client'
 import { ALL_PERFILES_QUERY } from '../../lib/queries'
 import { ensureAppTables, getPool } from '../../lib/db'
 import { slugify } from '../../lib/auth'
-import { addMemCard, getMemCards } from '../../lib/cloudStore'
+import { addMemCard, getMemCards, updateMemCard } from '../../lib/cloudStore'
 import { PerfilData } from '../../lib/types'
+import { translateEsToEn } from './translate'
 
 async function fetchAllCards(): Promise<PerfilData[]> {
   let sanityCards: PerfilData[] = []
@@ -64,7 +65,17 @@ async function fetchAllCards(): Promise<PerfilData[]> {
     console.error('MySQL fetch cards error:', err)
   }
 
-  return [...getMemCards(), ...mysqlCards, ...sanityCards]
+  const combined = [...getMemCards(), ...mysqlCards, ...sanityCards]
+  const seen = new Set<string>()
+  const deduped: PerfilData[] = []
+  for (const c of combined) {
+    const key = (c.slug || c._id || `${c.nombre}-${c.profesion}`).toLowerCase()
+    if (!seen.has(key)) {
+      seen.add(key)
+      deduped.push(c)
+    }
+  }
+  return deduped
 }
 
 function belongsToUser(card: PerfilData, usuario: string, correo: string): boolean {
@@ -121,6 +132,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const nombre = (body.nombre || '').trim()
       const nombreEn = (body.nombreEn || '').trim() || nombre
       const profesion = (body.profesion || '').trim()
+      const biografia = (body.biografia || '').trim()
       const propietario = (body.propietario || '').trim()
       const propietarioCorreo = (body.propietarioCorreo || '').trim().toLowerCase()
 
@@ -135,6 +147,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           error: 'El nombre y la profesión en español son obligatorios.',
         })
       }
+
+      const rawProfesionEn = (body.profesionEn || '').trim()
+      const rawBiografiaEn = (body.biografiaEn || '').trim()
+      const profesionEn = rawProfesionEn || (await translateEsToEn(profesion))
+      const biografiaEn = rawBiografiaEn || (biografia ? await translateEsToEn(biografia) : '')
 
       const baseSlug = slugify(nombre) || 'tarjeta'
       const uniqueSlug = `${baseSlug}-${Date.now().toString(36)}`
@@ -166,10 +183,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           nombreEn,
           slug: { _type: 'slug', current: uniqueSlug },
           profesion,
-          profesionEn: (body.profesionEn || '').trim(),
+          profesionEn,
           empresa: (body.empresa || '').trim(),
-          biografia: (body.biografia || '').trim(),
-          biografiaEn: (body.biografiaEn || '').trim(),
+          biografia,
+          biografiaEn,
           correo: (body.correo || '').trim(),
           telefono: (body.telefono || '').trim(),
           sitioWeb: (body.sitioWeb || '').trim() || undefined,
@@ -194,6 +211,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           origen: 'sanity',
           slug: uniqueSlug,
           id: doc._id,
+          nombreEn,
+          profesionEn,
+          biografiaEn,
         })
       }
 
@@ -210,10 +230,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             nombre,
             nombreEn,
             profesion,
-            (body.profesionEn || '').trim(),
+            profesionEn,
             (body.empresa || '').trim(),
-            (body.biografia || '').trim(),
-            (body.biografiaEn || '').trim(),
+            biografia,
+            biografiaEn,
             (body.correo || '').trim(),
             (body.telefono || '').trim(),
             (body.sitioWeb || '').trim(),
@@ -233,6 +253,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           origen: 'mysql',
           slug: uniqueSlug,
           id: result.insertId,
+          nombreEn,
+          profesionEn,
+          biografiaEn,
         })
       } catch {
         // Cloud runtime fallback when neither SANITY_API_TOKEN nor MySQL is configured
@@ -243,10 +266,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           nombre,
           nombreEn,
           profesion,
-          profesionEn: (body.profesionEn || '').trim(),
+          profesionEn,
           empresa: (body.empresa || '').trim(),
-          biografia: (body.biografia || '').trim(),
-          biografiaEn: (body.biografiaEn || '').trim(),
+          biografia,
+          biografiaEn,
           correo: (body.correo || '').trim(),
           telefono: (body.telefono || '').trim(),
           sitioWeb: (body.sitioWeb || '').trim(),
@@ -265,11 +288,205 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           origen: 'cloud',
           slug: uniqueSlug,
           id: memId,
+          nombreEn,
+          profesionEn,
+          biografiaEn,
         })
       }
     } catch (err: any) {
       console.error('Error creating card:', err)
       return res.status(500).json({ error: err?.message || 'Error interno al guardar la tarjeta' })
+    }
+  }
+
+  if (req.method === 'PUT') {
+    try {
+      const body = req.body as PerfilData
+      const slug = (body.slug || '').trim()
+      const cardId = (body._id || '').trim()
+      const nombre = (body.nombre || '').trim()
+      const nombreEn = (body.nombreEn || '').trim() || nombre
+      const profesion = (body.profesion || '').trim()
+      const biografia = (body.biografia || '').trim()
+      const propietario = (body.propietario || '').trim()
+      const propietarioCorreo = (body.propietarioCorreo || '').trim().toLowerCase()
+
+      if (!propietario) {
+        return res.status(401).json({
+          error: 'Debes iniciar sesión para modificar tus tarjetas.',
+        })
+      }
+
+      if (!slug && !cardId) {
+        return res.status(400).json({
+          error: 'Falta el identificador de la tarjeta a modificar.',
+        })
+      }
+
+      if (!nombre || !profesion) {
+        return res.status(400).json({
+          error: 'El nombre y la profesión en español son obligatorios.',
+        })
+      }
+
+      const rawProfesionEn = (body.profesionEn || '').trim()
+      const rawBiografiaEn = (body.biografiaEn || '').trim()
+      const profesionEn = rawProfesionEn || (await translateEsToEn(profesion))
+      const biografiaEn = rawBiografiaEn || (biografia ? await translateEsToEn(biografia) : '')
+      const redes = Array.isArray(body.redesSociales)
+        ? body.redesSociales.filter((r) => r.plataforma?.trim() && r.url?.trim())
+        : []
+
+      const targetKey = slug || cardId
+
+      // 1. Try updating in Sanity if writeClient is available
+      const writeClient = getWriteClient()
+      if (writeClient) {
+        const existingDoc = await client.fetch(
+          `*[_type == "perfil" && (slug.current == $slug || _id == $id)][0]{ _id, "slug": slug.current, propietario, propietarioCorreo }`,
+          { slug: slug || '__none__', id: cardId || '__none__' }
+        )
+        if (existingDoc) {
+          let fotografiaField: any = undefined
+          if (body.fotoUrl && body.fotoUrl.startsWith('data:image/')) {
+            const match = body.fotoUrl.match(/^data:(image\/\w+);base64,(.+)$/)
+            if (match) {
+              const buffer = Buffer.from(match[2], 'base64')
+              const asset = await writeClient.assets.upload('image', buffer, {
+                contentType: match[1],
+                filename: `${slug || existingDoc._id}.png`,
+              })
+              fotografiaField = {
+                _type: 'image',
+                asset: { _type: 'reference', _ref: asset._id },
+              }
+            }
+          }
+
+          const patchFields: Record<string, any> = {
+            nombre,
+            nombreEn,
+            profesion,
+            profesionEn,
+            empresa: (body.empresa || '').trim(),
+            biografia,
+            biografiaEn,
+            correo: (body.correo || '').trim(),
+            telefono: (body.telefono || '').trim(),
+            ubicacion: (body.ubicacion || '').trim(),
+            plantilla: body.plantilla || 'moderna',
+            colorAcento: body.colorAcento || '#0284c7',
+            propietario,
+            propietarioCorreo,
+            redesSociales: redes.map((r, i) => ({
+              _key: `red-${i}-${Date.now()}`,
+              _type: 'redSocial',
+              plataforma: r.plataforma.trim(),
+              url: r.url.trim(),
+            })),
+          }
+          if ((body.sitioWeb || '').trim()) patchFields.sitioWeb = (body.sitioWeb || '').trim()
+          if ((body.urlQr || '').trim()) patchFields.urlQr = (body.urlQr || '').trim()
+          if (fotografiaField) patchFields.fotografia = fotografiaField
+
+          await writeClient.patch(existingDoc._id).set(patchFields).commit()
+
+          return res.status(200).json({
+            ok: true,
+            origen: 'sanity',
+            slug: existingDoc.slug || slug || existingDoc._id,
+            id: existingDoc._id,
+            nombreEn,
+            profesionEn,
+            biografiaEn,
+          })
+        }
+      }
+
+      // 2. Try updating in MySQL wp_tarjetas_locales
+      try {
+        await ensureAppTables()
+        const pool = getPool()
+        const [result] = await pool.query<any>(
+          `UPDATE wp_tarjetas_locales
+           SET nombre = ?, nombre_en = ?, profesion = ?, profesion_en = ?, empresa = ?, biografia = ?, biografia_en = ?,
+               correo = ?, telefono = ?, sitio_web = ?, ubicacion = ?, foto_url = ?, url_qr = ?, plantilla = ?,
+               color_acento = ?, redes_json = ?
+           WHERE slug = ?`,
+          [
+            nombre,
+            nombreEn,
+            profesion,
+            profesionEn,
+            (body.empresa || '').trim(),
+            biografia,
+            biografiaEn,
+            (body.correo || '').trim(),
+            (body.telefono || '').trim(),
+            (body.sitioWeb || '').trim(),
+            (body.ubicacion || '').trim(),
+            (body.fotoUrl || '').trim(),
+            (body.urlQr || '').trim(),
+            body.plantilla || 'moderna',
+            body.colorAcento || '#0284c7',
+            JSON.stringify(redes),
+            slug,
+          ]
+        )
+
+        if (result.affectedRows > 0) {
+          return res.status(200).json({
+            ok: true,
+            origen: 'mysql',
+            slug,
+            id: cardId || slug,
+            nombreEn,
+            profesionEn,
+            biografiaEn,
+          })
+        }
+      } catch {
+        // Fallback to cloud memory below
+      }
+
+      // 3. Cloud runtime fallback
+      const updatedCard: PerfilData = {
+        _id: cardId || `cloud-card-${Date.now().toString(36)}`,
+        slug: slug || targetKey,
+        nombre,
+        nombreEn,
+        profesion,
+        profesionEn,
+        empresa: (body.empresa || '').trim(),
+        biografia,
+        biografiaEn,
+        correo: (body.correo || '').trim(),
+        telefono: (body.telefono || '').trim(),
+        sitioWeb: (body.sitioWeb || '').trim(),
+        ubicacion: (body.ubicacion || '').trim(),
+        fotoUrl: (body.fotoUrl || '').trim(),
+        urlQr: (body.urlQr || '').trim(),
+        plantilla: body.plantilla || 'moderna',
+        colorAcento: body.colorAcento || '#0284c7',
+        redesSociales: redes,
+        propietario,
+        propietarioCorreo,
+        origen: 'sanity',
+      }
+      updateMemCard(targetKey, updatedCard)
+
+      return res.status(200).json({
+        ok: true,
+        origen: 'cloud',
+        slug: updatedCard.slug,
+        id: updatedCard._id,
+        nombreEn,
+        profesionEn,
+        biografiaEn,
+      })
+    } catch (err: any) {
+      console.error('Error updating card:', err)
+      return res.status(500).json({ error: err?.message || 'Error interno al actualizar la tarjeta' })
     }
   }
 

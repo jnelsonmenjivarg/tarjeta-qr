@@ -16,11 +16,13 @@ interface TarjetaPerfilProps {
   leftLang?: Lang
 }
 
+const translationCache = new Map<string, string>()
+
 export default function TarjetaPerfil({
   perfil: propPerfil,
   showOpenLink = false,
   sideBySide = false,
-  leftLang = 'en',
+  leftLang = 'es',
 }: TarjetaPerfilProps) {
   const { lang, t } = useLanguage()
   const [fetchedPerfil, setFetchedPerfil] = useState<PerfilData | null>(null)
@@ -28,6 +30,7 @@ export default function TarjetaPerfil({
   const [activeTab, setActiveTab] = useState<Lang>(lang)
   const [copied, setCopied] = useState(false)
   const [originUrl, setOriginUrl] = useState('http://localhost:3000')
+  const [autoEn, setAutoEn] = useState<{ profesion?: string; biografia?: string }>({})
   const tarjetaRefEs = useRef<HTMLDivElement>(null)
   const tarjetaRefEn = useRef<HTMLDivElement>(null)
 
@@ -61,6 +64,82 @@ export default function TarjetaPerfil({
   }, [propPerfil])
 
   const perfil = propPerfil !== undefined ? propPerfil : fetchedPerfil
+
+  // Auto-translate Spanish profession/bio for already-saved cards that lack English fields
+  useEffect(() => {
+    if (!perfil) return
+    const esProf = (perfil.profesion || '').trim()
+    const enProf = (perfil.profesionEn || '').trim()
+    const esBio = (perfil.biografia || '').trim()
+    const enBio = (perfil.biografiaEn || '').trim()
+
+    const isPlaceholderProf = esProf === 'Tu Profesión (ES)'
+    const isPlaceholderBio = esBio.startsWith('Escribe aquí una breve descripción profesional')
+
+    const needProf = Boolean(
+      esProf && !isPlaceholderProf && (!enProf || enProf.toLowerCase() === esProf.toLowerCase())
+    )
+    const needBio = Boolean(
+      esBio && !isPlaceholderBio && (!enBio || enBio.toLowerCase() === esBio.toLowerCase())
+    )
+
+    if (!needProf && !needBio) {
+      setAutoEn({})
+      return
+    }
+
+    const fieldsToFetch: Record<string, string> = {}
+    const nextLocal: { profesion?: string; biografia?: string } = {}
+
+    if (needProf) {
+      if (translationCache.has(esProf)) {
+        nextLocal.profesion = translationCache.get(esProf)
+      } else {
+        fieldsToFetch.profesion = esProf
+      }
+    }
+    if (needBio) {
+      if (translationCache.has(esBio)) {
+        nextLocal.biografia = translationCache.get(esBio)
+      } else {
+        fieldsToFetch.biografia = esBio
+      }
+    }
+
+    if (Object.keys(nextLocal).length > 0) {
+      setAutoEn(nextLocal)
+    }
+
+    if (Object.keys(fieldsToFetch).length === 0) return
+
+    let cancelled = false
+    fetch('/api/translate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fields: fieldsToFetch }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (cancelled || !data?.fields) return
+        const resolved = { ...nextLocal }
+        if (data.fields.profesion) {
+          translationCache.set(esProf, data.fields.profesion)
+          resolved.profesion = data.fields.profesion
+        }
+        if (data.fields.biografia) {
+          translationCache.set(esBio, data.fields.biografia)
+          resolved.biografia = data.fields.biografia
+        }
+        setAutoEn(resolved)
+      })
+      .catch(() => {
+        // ignore
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [perfil?.profesion, perfil?.profesionEn, perfil?.biografia, perfil?.biografiaEn])
 
   if (loading) {
     return (
@@ -133,10 +212,26 @@ export default function TarjetaPerfil({
     }
   }
 
+  const getCardProfession = (cardLang: Lang) => {
+    if (cardLang !== 'en') return perfil.profesion || ''
+    const enProf = (perfil.profesionEn || '').trim()
+    const esProf = (perfil.profesion || '').trim()
+    if (enProf && enProf.toLowerCase() !== esProf.toLowerCase()) return enProf
+    return autoEn.profesion || enProf || esProf
+  }
+
+  const getCardBiography = (cardLang: Lang) => {
+    if (cardLang !== 'en') return perfil.biografia || ''
+    const enBio = (perfil.biografiaEn || '').trim()
+    const esBio = (perfil.biografia || '').trim()
+    if (enBio && enBio.toLowerCase() !== esBio.toLowerCase()) return enBio
+    return autoEn.biografia || enBio || esBio
+  }
+
   const descargarVCard = (cardLang: Lang) => {
     const cardName = getCardName(cardLang)
-    const prof = cardLang === 'en' && perfil.profesionEn?.trim() ? perfil.profesionEn : perfil.profesion || ''
-    const bio = cardLang === 'en' && perfil.biografiaEn?.trim() ? perfil.biografiaEn : perfil.biografia || ''
+    const prof = getCardProfession(cardLang)
+    const bio = getCardBiography(cardLang)
     const lines = [
       'BEGIN:VCARD',
       'VERSION:3.0',
@@ -182,8 +277,8 @@ export default function TarjetaPerfil({
   }) => {
     const isEn = cardLang === 'en'
     const displayName = getCardName(cardLang)
-    const profession = isEn && perfil.profesionEn?.trim() ? perfil.profesionEn : perfil.profesion || ''
-    const biography = isEn && perfil.biografiaEn?.trim() ? perfil.biografiaEn : perfil.biografia || ''
+    const profession = getCardProfession(cardLang)
+    const biography = getCardBiography(cardLang)
     const flag = isEn ? '🇺🇸' : '🇸🇻'
     const langLabel = isEn ? 'EN' : 'ES'
 

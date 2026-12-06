@@ -63,7 +63,22 @@ export function getMemCards(): PerfilData[] {
 
 export function addMemCard(card: PerfilData): void {
   const cards = getMemCards()
-  cards.unshift(card)
+  const idx = cards.findIndex((c) => (card.slug && c.slug === card.slug) || (card._id && c._id === card._id))
+  if (idx >= 0) {
+    cards[idx] = card
+  } else {
+    cards.unshift(card)
+  }
+}
+
+export function updateMemCard(slugOrId: string, card: PerfilData): void {
+  const cards = getMemCards()
+  const idx = cards.findIndex((c) => c.slug === slugOrId || c._id === slugOrId)
+  if (idx >= 0) {
+    cards[idx] = { ...cards[idx], ...card }
+  } else {
+    cards.unshift(card)
+  }
 }
 
 function getEstadoOverrides() {
